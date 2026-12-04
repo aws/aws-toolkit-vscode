@@ -215,7 +215,10 @@ describe('SageMaker URI handler', function () {
                 ['app_type', 'JupyterLab/../x'],
             ]) {
                 const query = new SearchParams({ ...validParams, [key]: value })
-                assert.throws(() => parseConnectParams(query), new RegExp(`Invalid "${key}"`))
+                assert.throws(
+                    () => parseConnectParams(query),
+                    (e: Error) => e.message === `Invalid "${key}" parameter`
+                )
             }
         })
     })
@@ -261,7 +264,10 @@ describe('SageMaker URI handler', function () {
                 ['sessionToken', 'tok$(calc)'],
             ]) {
                 const query = new SearchParams({ ...validParams, [key]: value })
-                assert.throws(() => parseHyperpodConnectParams(query), new RegExp(`Invalid "${key}"`))
+                assert.throws(
+                    () => parseHyperpodConnectParams(query),
+                    (e: Error) => e.message === `Invalid "${key}" parameter`
+                )
             }
         })
     })
