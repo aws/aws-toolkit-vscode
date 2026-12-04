@@ -29,7 +29,7 @@ import { pageableToCollection, partialClone } from '../../shared/utilities/colle
 import { assertHasProps, isNonNullable, RequiredProps, selectFrom } from '../../shared/utilities/tsUtils'
 import { getLogger } from '../../shared/logger/logger'
 import { SsoAccessTokenProvider } from './ssoAccessTokenProvider'
-import { AwsClientResponseError, isClientFault } from '../../shared/errors'
+import { AwsClientResponseError, isClientFault, ToolkitError } from '../../shared/errors'
 import { HttpRequest, HttpResponse } from '@smithy/protocol-http'
 import { StandardRetryStrategy, defaultRetryDecider } from '@smithy/middleware-retry'
 import { AuthenticationFlow } from './model'
@@ -37,6 +37,7 @@ import { toSnakeCase } from '../../shared/utilities/textUtilities'
 import { getUserAgent, withTelemetryContext } from '../../shared/telemetry/util'
 import { oneSecond } from '../../shared/datetime'
 import { telemetry } from '../../shared/telemetry/telemetry'
+import { isValidRegionHostLabel } from '../../shared/utilities/regionValidation'
 import { getTelemetryReason, getTelemetryReasonDesc, getHttpStatusCode } from '../../shared/errors'
 
 export class OidcClient {
@@ -84,6 +85,10 @@ export class OidcClient {
         const params = toSnakeCase(request)
         const searchParams = new URLSearchParams(params).toString()
         const region = await this.client.config.region()
+        // This URL is opened in the browser and is built by hand, so the SDK middleware guard does not apply.
+        if (!isValidRegionHostLabel(region)) {
+            throw new ToolkitError(`Invalid SSO region: ${JSON.stringify(region)}`, { code: 'InvalidSsoRegion' })
+        }
         return `https://oidc.${region}.amazonaws.com/authorize?${searchParams}`
     }
 
@@ -147,6 +152,7 @@ export class OidcClient {
             },
         })
 
+        addRegionGuard(client, region)
         addLoggingMiddleware(client)
         return new this(client, globals.clock)
     }
@@ -256,14 +262,13 @@ export class SsoClient {
     }
 
     public static create(region: string, provider: SsoAccessTokenProvider) {
-        return new this(
-            new SSO({
-                region,
-                endpoint: getUserScopedEndpoint('sso'),
-                customUserAgent: getUserAgent({ includePlatform: true, includeClientId: true }),
-            }),
-            provider
-        )
+        const client = new SSO({
+            region,
+            endpoint: getUserScopedEndpoint('sso'),
+            customUserAgent: getUserAgent({ includePlatform: true, includeClientId: true }),
+        })
+        addRegionGuard(client, region)
+        return new this(client, provider)
     }
 }
 
@@ -327,5 +332,27 @@ function addLoggingMiddleware(client: SSOOIDCClient) {
             return result
         },
         { step: 'deserialize' }
+    )
+}
+
+/**
+ * Rejects every request if `region` is not a valid hostname label. The bundled SSO / SSO-OIDC clients build the
+ * endpoint as `https://<service>.<region>.amazonaws.com` without validating the region, so a region from untrusted
+ * input (e.g. `evil.com#`) would send sign-in traffic, and the browser login page, to an arbitrary host.
+ *
+ * Fails at request time rather than construction so that one bad stored profile does not break auth initialization.
+ */
+function addRegionGuard(
+    client: { middlewareStack: SSO['middlewareStack'] | SSOOIDC['middlewareStack'] },
+    region: string
+) {
+    if (isValidRegionHostLabel(region)) {
+        return
+    }
+    ;(client.middlewareStack as SSO['middlewareStack']).add(
+        () => async () => {
+            throw new ToolkitError(`Invalid SSO region: ${JSON.stringify(region)}`, { code: 'InvalidSsoRegion' })
+        },
+        { step: 'initialize', name: 'aws-toolkit-region-guard' }
     )
 }
