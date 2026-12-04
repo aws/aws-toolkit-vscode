@@ -139,149 +139,66 @@ describe('handleGetHyperpodSessionAsync', () => {
             getStatusStub.resolves('consumed')
         })
 
-        it('rejects http:// URLs pointing to non-localhost hosts', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
+        /**
+         * Runs the handler for a connection whose stored refreshUrl is `refreshUrl`.
+         * Each call uses a unique connection key: pendingBrowserReconnects is module state shared across tests.
+         */
+        let keyCounter = 0
+        async function runWithRefreshUrl(refreshUrl: string): Promise<sinon.SinonStub> {
+            const key = `reconnect${keyCounter++}:ns:cluster`
+            req = { url: `/get_hyperpod_session_async?connection_key=${encodeURIComponent(key)}&request_id=123` }
             sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
                 localCredential: {
-                    'ws:ns:cluster': {
+                    [key]: {
                         namespace: 'ns',
                         clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
                         clusterName: 'cluster',
-                        refreshUrl: 'http://evil.com/steal',
-                    },
-                },
-            })
-
-            await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
-
-            assert(resWriteHead.calledWith(400))
-            assert(resEnd.calledWith('Invalid reconnection URL.'))
-        })
-
-        it('rejects https:// URLs with non-SageMaker hostnames', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
-            sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                localCredential: {
-                    'ws:ns:cluster': {
-                        namespace: 'ns',
-                        clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                        clusterName: 'cluster',
-                        refreshUrl: 'https://evil.sagemaker.aws.attacker.com/phish',
-                    },
-                },
-            })
-
-            await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
-
-            assert(resWriteHead.calledWith(400))
-        })
-
-        it('rejects javascript: protocol URLs', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
-            sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                localCredential: {
-                    'ws:ns:cluster': {
-                        namespace: 'ns',
-                        clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                        clusterName: 'cluster',
-                        refreshUrl: 'javascript:alert(1)',
-                    },
-                },
-            })
-
-            await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
-
-            assert(resWriteHead.calledWith(400))
-        })
-
-        it('rejects ftp:// protocol URLs', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
-            sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                localCredential: {
-                    'ws:ns:cluster': {
-                        namespace: 'ns',
-                        clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                        clusterName: 'cluster',
-                        refreshUrl: 'ftp://localhost/file',
-                    },
-                },
-            })
-
-            await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
-
-            assert(resWriteHead.calledWith(400))
-        })
-
-        it('accepts valid https://*.sagemaker.aws URLs', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
-            sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                localCredential: {
-                    'ws:ns:cluster': {
-                        namespace: 'ns',
-                        clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                        clusterName: 'cluster',
-                        refreshUrl: 'https://studio-d-abc123.studio.us-west-2.sagemaker.aws/hyperPod/clusters/c1/ws1',
+                        refreshUrl,
                     },
                 },
             })
             sinon.stub(utils, 'readServerInfo').resolves({ port: 9999, pid: 1234 })
-            sinon.stub(utils, 'open').resolves()
+            const openStub = sinon.stub(utils, 'open').resolves()
 
             await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
+            return openStub
+        }
 
-            // 202 = browser reconnection initiated (not 400)
-            assert(resWriteHead.calledWith(202))
-        })
-
-        for (const [i, refreshUrl] of [
-            'https://studio.us-east-1.sagemaker.aws/$(calc)',
-            'https://studio.us-east-1.sagemaker.aws/`calc`',
-            'https://studio.us-east-1.sagemaker.aws/x"; calc; "',
-            'https://studio.us-east-1.sagemaker.aws/x?a=$(calc)',
-            'https://studio.us-east-1.sagemaker.aws/x?a=b',
-            'https://studio.us-east-1.sagemaker.aws/x#$(calc)',
-        ].entries()) {
-            it(`rejects and does not open ${refreshUrl}`, async () => {
-                // Unique key: pendingBrowserReconnects is module state shared across tests.
-                const key = `inj${i}:ns:cluster`
-                req = { url: `/get_hyperpod_session_async?connection_key=${encodeURIComponent(key)}&request_id=123` }
-                sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                    localCredential: {
-                        [key]: {
-                            namespace: 'ns',
-                            clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                            clusterName: 'cluster',
-                            refreshUrl,
-                        },
-                    },
-                })
-                const openStub = sinon.stub(utils, 'open').resolves()
-
-                await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
+        for (const [name, refreshUrl] of [
+            ['http:// URLs pointing to non-localhost hosts', 'http://evil.com/steal'],
+            ['https:// URLs with non-SageMaker hostnames', 'https://evil.sagemaker.aws.attacker.com/phish'],
+            ['javascript: protocol URLs', 'javascript:alert(1)'],
+            ['ftp:// protocol URLs', 'ftp://localhost/file'],
+            ['$(...) in the path', 'https://studio.us-east-1.sagemaker.aws/$(calc)'],
+            ['backticks in the path', 'https://studio.us-east-1.sagemaker.aws/`calc`'],
+            ['double quotes in the path', 'https://studio.us-east-1.sagemaker.aws/x"; calc; "'],
+            ['$(...) in the query', 'https://studio.us-east-1.sagemaker.aws/x?a=$(calc)'],
+            ['a query string', 'https://studio.us-east-1.sagemaker.aws/x?a=b'],
+            ['$(...) in the fragment', 'https://studio.us-east-1.sagemaker.aws/x#$(calc)'],
+        ]) {
+            it(`rejects and does not open ${name}`, async () => {
+                const openStub = await runWithRefreshUrl(refreshUrl)
 
                 assert(resWriteHead.calledWith(400))
+                assert(resEnd.calledWith('Invalid reconnection URL.'))
                 assert(openStub.notCalled)
             })
         }
 
-        it('accepts http://localhost URLs', async () => {
-            req = { url: '/get_hyperpod_session_async?connection_key=ws:ns:cluster&request_id=123' }
-            sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping').resolves({
-                localCredential: {
-                    'ws:ns:cluster': {
-                        namespace: 'ns',
-                        clusterArn: 'arn:aws:eks:us-west-2:123:cluster/cluster',
-                        clusterName: 'cluster',
-                        refreshUrl: 'http://localhost:4011/hyperPod/clusters/c1/ws1',
-                    },
-                },
+        for (const [name, refreshUrl] of [
+            [
+                'valid https://*.sagemaker.aws URLs',
+                'https://studio-d-abc123.studio.us-west-2.sagemaker.aws/hyperPod/clusters/c1/ws1',
+            ],
+            ['http://localhost URLs', 'http://localhost:4011/hyperPod/clusters/c1/ws1'],
+        ]) {
+            it(`accepts ${name}`, async () => {
+                const openStub = await runWithRefreshUrl(refreshUrl)
+
+                // 202 = browser reconnection initiated (not 400)
+                assert(resWriteHead.calledWith(202))
+                assert(openStub.calledOnce)
             })
-            sinon.stub(utils, 'readServerInfo').resolves({ port: 9999, pid: 1234 })
-            sinon.stub(utils, 'open').resolves()
-
-            await handleGetHyperpodSessionAsync(req as http.IncomingMessage, res as http.ServerResponse)
-
-            assert(resWriteHead.calledWith(202))
-        })
+        }
     })
 })
