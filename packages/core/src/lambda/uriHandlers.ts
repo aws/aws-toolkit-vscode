@@ -52,21 +52,10 @@ export function registerLambdaUriHandler() {
                         return
                     }
                 }
-                // A function ARN is only accepted for the account of the active credentials, so a link cannot make
-                // the user download (and open as a workspace) code from another account.
-                if (params.accountId !== undefined) {
-                    const currentAccountId = globals.awsContext.getCredentialAccountId()
-                    if (currentAccountId === undefined || currentAccountId !== params.accountId) {
-                        throw new ToolkitError(
-                            localize(
-                                'AWS.lambda.open.otherAccount',
-                                'The function is not in the account of your current AWS credentials'
-                            ),
-                            { code: 'LambdaAccountMismatch' }
-                        )
-                    }
-                }
-                await openLambdaFolderForEdit(params.functionName, params.region)
+                // Only the plain name is sent to Lambda, so the function always comes from the account the user is
+                // signed in to (possibly via the console login offered inside openLambdaFolderForEdit). For an ARN,
+                // the account is checked against the function Lambda returns, once credentials are established.
+                await openLambdaFolderForEdit(params.functionName, params.region, params.accountId)
             } catch (e) {
                 handleLambdaUriError(e, params.functionName, params.region)
             }
@@ -94,8 +83,8 @@ export function parseOpenParams(query: SearchParams) {
     }
 
     // The name becomes part of a local path that is written to and opened as a workspace, so only a plain function
-    // name or an unqualified function ARN is accepted. For an ARN, the handler checks that the account is the one
-    // of the active credentials, and only the plain name is used from then on.
+    // name or an unqualified function ARN is accepted. For an ARN only the plain name is used from here on, and the
+    // account is checked against the function Lambda returns (see openLambdaFolderForEdit).
     if (functionNamePattern.test(rawName)) {
         return { functionName: rawName, region, isCfn }
     }

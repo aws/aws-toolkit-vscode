@@ -80,8 +80,7 @@ describe('Lambda URI Handler', function () {
         })
     })
 
-    describe('function ARN account check', function () {
-        const arn = 'arn:aws:lambda:us-east-1:123456789012:function:my-func'
+    describe('load-function handler', function () {
         let openStub: sinon.SinonStub
 
         function loadFunctionUri(functionName: string) {
@@ -99,28 +98,19 @@ describe('Lambda URI Handler', function () {
             sinon.restore()
         })
 
-        it('opens a function ARN in the account of the current credentials, by plain name', async function () {
-            sinon.stub(globals.awsContext, 'getCredentialAccountId').returns('123456789012')
-            await globals.uriHandler.handleUri(loadFunctionUri(arn))
-            assert.ok(openStub.calledOnceWithExactly('my-func', 'us-east-1'))
-        })
-
-        it('does not open a function ARN in another account', async function () {
-            sinon.stub(globals.awsContext, 'getCredentialAccountId').returns('999999999999')
-            await globals.uriHandler.handleUri(loadFunctionUri(arn))
-            assert.ok(openStub.notCalled)
-        })
-
-        it('does not open a function ARN when the current account is unknown', async function () {
+        it('opens a function ARN by plain name and passes the expected account, even when logged out', async function () {
+            // Logged-out users are offered a console login inside openLambdaFolderForEdit, so the handler must not
+            // reject a link just because there are no current credentials.
             sinon.stub(globals.awsContext, 'getCredentialAccountId').returns(undefined)
-            await globals.uriHandler.handleUri(loadFunctionUri(arn))
-            assert.ok(openStub.notCalled)
+            await globals.uriHandler.handleUri(
+                loadFunctionUri('arn:aws:lambda:us-east-1:123456789012:function:my-func')
+            )
+            assert.ok(openStub.calledOnceWithExactly('my-func', 'us-east-1', '123456789012'))
         })
 
-        it('opens a plain function name without checking the account', async function () {
-            sinon.stub(globals.awsContext, 'getCredentialAccountId').returns(undefined)
+        it('opens a plain function name without an expected account', async function () {
             await globals.uriHandler.handleUri(loadFunctionUri('my-func'))
-            assert.ok(openStub.calledOnceWithExactly('my-func', 'us-east-1'))
+            assert.ok(openStub.calledOnceWithExactly('my-func', 'us-east-1', undefined))
         })
     })
 
