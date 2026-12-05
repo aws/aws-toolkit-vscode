@@ -9,6 +9,7 @@ import { IncomingMessage, ServerResponse } from 'http'
 import url from 'url'
 import { SessionStore } from '../sessionStore'
 import { readHyperpodMapping, writeHyperpodMapping } from '../hyperpodMappingUtils'
+import { validateSsmSessionParams } from '../../deeplinkValidation'
 
 export async function handleRefreshToken(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const parsedUrl = url.parse(req.url || '', true)
@@ -30,6 +31,16 @@ export async function handleRefreshToken(req: IncomingMessage, res: ServerRespon
                 `  token: ${token ?? 'undefined'}\n` +
                 `  sessionId: ${sessionId ?? 'undefined'}`
         )
+        return
+    }
+
+    // These values are handed to the SSM plugin by the connect script. Reject anything that is not a well-formed SSM
+    // session, so a caller cannot point the tunnel at an arbitrary host.
+    try {
+        validateSsmSessionParams({ session: sessionId, ws_url: wsUrl, token })
+    } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' })
+        res.end((err as Error).message)
         return
     }
 

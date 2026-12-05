@@ -21,6 +21,7 @@ import globals from '../shared/extensionGlobals'
 import { tempDirPath } from '../shared/filesystemUtilities'
 import { LambdaFunction } from './commands/uploadLambda'
 import { fs } from '../shared/fs/fs'
+import { ToolkitError } from '../shared/errors'
 
 export async function* listCloudFormationStacks(client: CloudFormationClient): AsyncIterableIterator<StackSummary> {
     // TODO: this 'loading' message needs to go under each regional entry
@@ -205,7 +206,15 @@ export function getTempRegionLocation(region: string) {
 }
 
 export function getTempLocation(functionName: string, region: string) {
-    return path.join(getTempRegionLocation(region), functionName)
+    const location = path.join(getTempRegionLocation(region), functionName)
+    // Defense in depth: never let a function name or region escape the Lambda temp folder.
+    const relative = path.relative(lambdaTempPath, location)
+    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+        throw new ToolkitError(`Invalid Lambda function location: ${region}/${functionName}`, {
+            code: 'InvalidLambdaLocation',
+        })
+    }
+    return location
 }
 
 // LocalStack hot-reloading: https://docs.localstack.cloud/aws/tooling/lambda-tools/hot-reloading/

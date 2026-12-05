@@ -32,6 +32,7 @@ import { ChildProcess } from '../../shared/utilities/processUtils'
 import { ensureSageMakerSshKiroExtension } from './sagemakerSshKiroUtils'
 import { SshConfigError, SshConfigErrorMessage } from './constants'
 import { createConnectionKey } from './detached-server/hyperpodMappingUtils'
+import { assertSafeSshHostname } from './deeplinkValidation'
 
 const logger = getLogger('sagemaker')
 
@@ -41,7 +42,7 @@ const ideSuffix: Record<string, string> = {
 }
 
 export function isValidSshHostname(label: string): boolean {
-    return /^[a-z0-9]([a-z0-9.-_]{0,251}[a-z0-9])?$/.test(label)
+    return /^[a-z0-9]([a-z0-9._-]{0,251}[a-z0-9])?$/.test(label)
 }
 
 export function createValidSshSession(
@@ -189,6 +190,14 @@ export async function prepareDevEnvConnection(opts: DevEnvConnectionOptions) {
     } else {
         const credsType = connectionType.replace('sm_', '')
         hostname = `${sshPrefix}${credsType}_${spaceArn.replace(/\//g, '__').replace(/:/g, '_._')}`
+    }
+
+    // The hostname is expanded unescaped into the SSH ProxyCommand (run by cmd.exe on Windows), and its parts can
+    // come from an untrusted deeplink. Reject anything outside a strict allowlist before it reaches SSH.
+    try {
+        assertSafeSshHostname(hostname)
+    } catch (e) {
+        throw ToolkitError.chain(e, 'Unable to connect: invalid connection identifier', { code: 'InvalidSshHostname' })
     }
 
     // save space credential mapping
