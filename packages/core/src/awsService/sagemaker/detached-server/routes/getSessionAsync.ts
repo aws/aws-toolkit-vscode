@@ -11,6 +11,7 @@ import { SessionStore } from '../sessionStore'
 import { open, readServerInfo, parseArn } from '../utils'
 import { openErrorPage } from '../errorPage'
 import { SmusDeeplinkSessionExpiredError } from '../../constants'
+import { assertSafeReconnectUrl, isSafeReconnectUrl } from '../../deeplinkValidation'
 
 export async function handleGetSessionAsync(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const parsedUrl = url.parse(req.url || '', true)
@@ -73,6 +74,15 @@ export async function handleGetSessionAsync(req: IncomingMessage, res: ServerRes
                 return
             }
 
+            // The stored refreshUrl may come from a deeplink. Never pass an unvalidated URL to open(): on Windows it
+            // is run by PowerShell.
+            if (!isSafeReconnectUrl(refreshUrl, { allowQuery: false })) {
+                console.error(`Invalid refreshUrl for connection: ${connectionIdentifier}`)
+                res.writeHead(400, { 'Content-Type': 'text/plain' })
+                res.end('Invalid reconnection URL.')
+                return
+            }
+
             // Open the browser to refresh the session.
             const isSMUS = await store.getIsSMUS(connectionIdentifier)
             const serverInfo = await readServerInfo()
@@ -89,6 +99,7 @@ export async function handleGetSessionAsync(req: IncomingMessage, res: ServerRes
                       `http://localhost:${serverInfo.port}/refresh_token`
                   )}`
 
+            assertSafeReconnectUrl(url)
             await open(url)
             res.writeHead(202, { 'Content-Type': 'text/plain' })
             res.end('Session is not ready yet. Please retry in a few seconds.')

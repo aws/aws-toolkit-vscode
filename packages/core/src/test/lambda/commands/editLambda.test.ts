@@ -516,4 +516,71 @@ describe('getFunctionWithFallback', function () {
         // Verify getFunctionWithCredentials was never called since setup failed
         assert(getFunctionWithCredentialsStub.notCalled)
     })
+
+    describe('with an expected account (function ARN deeplink)', function () {
+        const functionIn = (accountId: string) => ({
+            Configuration: {
+                FunctionName: 'test-function',
+                FunctionArn: `arn:aws:lambda:us-east-1:${accountId}:function:test-function`,
+            },
+        })
+
+        it('returns the function when it is in the expected account', async function () {
+            getFunctionWithCredentialsStub.resolves(functionIn('123456789012'))
+            getIAMConnectionStub.resolves(mockConnection)
+
+            const result = await getFunctionWithFallback('test-function', 'us-east-1', '123456789012')
+
+            assert.deepStrictEqual(result, functionIn('123456789012'))
+            assert(setupConsoleConnectionStub.notCalled)
+        })
+
+        it('offers console login and retries when the current credentials are for another account', async function () {
+            getFunctionWithCredentialsStub.onFirstCall().resolves(functionIn('999999999999'))
+            getFunctionWithCredentialsStub.onSecondCall().resolves(functionIn('123456789012'))
+            getIAMConnectionStub.resolves(mockConnection)
+            setupConsoleConnectionStub.resolves()
+            getTestWindow().onDidShowMessage((m) => m.selectItem('Continue'))
+
+            const result = await getFunctionWithFallback('test-function', 'us-east-1', '123456789012')
+
+            assert.deepStrictEqual(result, functionIn('123456789012'))
+            assert(setupConsoleConnectionStub.calledOnce)
+            assert(showViewLogsMessageStub.calledWithMatch(/different account/))
+        })
+
+        it('logs in a logged-out user first, then checks the account', async function () {
+            getFunctionWithCredentialsStub.resolves(functionIn('123456789012'))
+            getIAMConnectionStub.resolves(undefined)
+            setupConsoleConnectionStub.resolves()
+            getTestWindow().onDidShowMessage((m) => m.selectItem('Continue'))
+
+            const result = await getFunctionWithFallback('test-function', 'us-east-1', '123456789012')
+
+            assert.deepStrictEqual(result, functionIn('123456789012'))
+            assert(setupConsoleConnectionStub.calledOnce)
+        })
+
+        it('fails if the account still does not match after console login', async function () {
+            getFunctionWithCredentialsStub.resolves(functionIn('999999999999'))
+            getIAMConnectionStub.resolves(undefined)
+            setupConsoleConnectionStub.resolves()
+            getTestWindow().onDidShowMessage((m) => m.selectItem('Continue'))
+
+            await assert.rejects(
+                () => getFunctionWithFallback('test-function', 'us-east-1', '123456789012'),
+                (err: Error) => err.message.includes('Retry skipped')
+            )
+            assert(setupConsoleConnectionStub.calledOnce)
+        })
+
+        it('fails if the returned function has no ARN', async function () {
+            getFunctionWithCredentialsStub.resolves({ Configuration: { FunctionName: 'test-function' } })
+            getIAMConnectionStub.resolves(undefined)
+            setupConsoleConnectionStub.resolves()
+            getTestWindow().onDidShowMessage((m) => m.selectItem('Continue'))
+
+            await assert.rejects(() => getFunctionWithFallback('test-function', 'us-east-1', '123456789012'))
+        })
+    })
 })

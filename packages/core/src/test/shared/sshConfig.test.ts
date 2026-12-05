@@ -206,7 +206,15 @@ describe('VscodeRemoteSshConfig', async function () {
             const section = hyperpodConfig.createSSHConfigSectionWrapper('proxyCommand')
             assert.ok(!section.includes('IdentitiesOnly'))
             assert.ok(section.includes('proxyCommand'))
-            assert.ok(section.includes('ForwardAgent yes'))
+            assert.ok(section.includes('ForwardAgent no'))
+            assert.ok(!section.includes('ForwardAgent yes'))
+        })
+
+        it('disables agent forwarding for sagemaker_connect', function () {
+            const smConfig = new MockSshConfig('sshPath', 'sm_', 'sagemaker_connect')
+            const section = smConfig.createSSHConfigSectionWrapper('proxyCommand')
+            assert.ok(section.includes('ForwardAgent no'))
+            assert.ok(!section.includes('ForwardAgent yes'))
         })
     })
 
