@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "SAM: API debugging can fail if the local server has not opened its port when the first request is sent"
+}
