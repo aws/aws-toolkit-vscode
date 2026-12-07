@@ -187,7 +187,8 @@ describe('SageMaker URI handler', function () {
         })
 
         it('rejects a domain that would be injected into the reconnect URL', function () {
-            for (const domain of ['d-abc123/$(calc)', 'evil.com', 'd-abc"', '']) {
+            // A DataZone id is only accepted on /connect/smus; SageMaker AI builds its refresh URL from domain.
+            for (const domain of ['d-abc123/$(calc)', 'evil.com', 'd-abc"', '', 'dzd-abc123']) {
                 const query = new SearchParams({ ...validParams, domain })
                 assert.throws(() => parseConnectParams(query), /Invalid "domain"/)
             }
