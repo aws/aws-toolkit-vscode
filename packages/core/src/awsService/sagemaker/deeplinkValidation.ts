@@ -24,6 +24,9 @@ const eksClusterArnPattern = /^arn:aws(-[a-z]+)*:eks:[a-z0-9-]+:\d{12}:cluster\/
 /** SageMaker domain id, e.g. `d-abc123` */
 const domainIdPattern = /^d-[a-z0-9]{1,63}$/
 
+/** DataZone (SageMaker Unified Studio) domain id, e.g. `dzd-abc123` or `dzd_abc123`. Same pattern as smusUtils. */
+const dataZoneDomainIdPattern = /^dzd[-_][A-Za-z0-9_-]{1,36}$/
+
 /** Generic identifier (user profile, HyperPod workspace/namespace names). */
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/
 
@@ -94,6 +97,10 @@ export function isValidEksClusterArn(value: string): boolean {
 
 export function isValidDomainId(value: string): boolean {
     return domainIdPattern.test(value)
+}
+
+export function isValidDataZoneDomainId(value: string): boolean {
+    return dataZoneDomainIdPattern.test(value)
 }
 
 export function isValidIdentifier(value: string): boolean {
@@ -201,12 +208,21 @@ export interface SpaceConnectParams extends SsmSessionParams {
 
 /* eslint-enable @typescript-eslint/naming-convention */
 
-/** Validates the parameters of the `/connect/sagemaker` and `/connect/smus` deeplinks. */
-export function validateSpaceConnectParams(params: SpaceConnectParams, opts?: { reconnectBaseUrl?: string }): void {
+/**
+ * Validates the parameters of the `/connect/sagemaker` and `/connect/smus` deeplinks.
+ *
+ * @param opts.smus The SageMaker Unified Studio console sends the DataZone domain id (`dzd-...`) as `domain`. It is only
+ * stored for SMUS (the refresh URL comes from `reconnect_base_url`), so either id format is accepted there. SageMaker AI
+ * builds its refresh URL from `domain`, so only a SageMaker domain id (`d-...`) is accepted.
+ */
+export function validateSpaceConnectParams(
+    params: SpaceConnectParams,
+    opts?: { reconnectBaseUrl?: string; smus?: boolean }
+): void {
     if (!isValidSpaceArn(params.connection_identifier)) {
         fail('connection_identifier')
     }
-    if (!isValidDomainId(params.domain)) {
+    if (!isValidDomainId(params.domain) && !(opts?.smus && isValidDataZoneDomainId(params.domain))) {
         fail('domain')
     }
     if (!isValidIdentifier(params.user_profile)) {

@@ -143,6 +143,6 @@ export function parseConnectParams(query: SearchParams) {
 
     const amzHeaderParams = query.getFromKeys(...amzHeaders)
     const params = { ...requiredParams, ...optionalParams, ...amzHeaderParams }
-    validateSpaceConnectParams(params, { reconnectBaseUrl: params.reconnect_base_url })
+    validateSpaceConnectParams(params, { reconnectBaseUrl: params.reconnect_base_url, smus: true })
     return params
 }

@@ -256,5 +256,27 @@ describe('SMUS URI Handler', function () {
             const query = new SearchParams({ ...baseParams, ws_url: 'wss://attacker.example.com/v1/data-channel/x' })
             assert.throws(() => parseConnectParams(query), /Invalid "ws_url"/)
         })
+
+        it('accepts the DataZone domain id the SMUS console sends as domain', function () {
+            // Shape of a console-generated link (IAM-based domain): domain is the DataZone id, not the SageMaker id.
+            for (const domain of ['dzd-azssrim1ovavdc', 'dzd_d3hr1nfjbtwui1', 'd-abc123']) {
+                const query = new SearchParams({
+                    ...baseParams,
+                    domain,
+                    user_profile: '6e46a23a-c5b3-4c36-8dbb-5c06c45a9ce1',
+                    smus_domain_id: 'dzd-azssrim1ovavdc',
+                    smus_auth_mode: 'iam',
+                    smus_domain_mode: 'iam',
+                })
+                assert.doesNotThrow(() => parseConnectParams(query), domain)
+            }
+        })
+
+        it('rejects a domain with shell-special characters', function () {
+            for (const domain of ['dzd-abc&calc', 'dzd-abc"', 'dzd-abc/../x', 'dzd-', 'evil.com']) {
+                const query = new SearchParams({ ...baseParams, domain })
+                assert.throws(() => parseConnectParams(query), /Invalid "domain"/, domain)
+            }
+        })
     })
 })
