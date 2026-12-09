@@ -366,7 +366,7 @@ export async function openLambdaFolderForEdit(name: string, region: string, expe
 
     try {
         await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(downloadLocation), {
-            newWindow: true,
+            forceNewWindow: !!vscode.workspace.workspaceFolders?.length,
             noRecentEntry: true,
         })
     } catch (e) {
