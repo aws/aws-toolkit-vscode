@@ -9,6 +9,7 @@ import { IncomingMessage, ServerResponse } from 'http'
 import url from 'url'
 import { getHyperpodFreshEntry, getHyperpodRequestStatus, readHyperpodMapping } from '../hyperpodMappingUtils'
 import { open, readServerInfo } from '../utils'
+import { assertSafeReconnectUrl, isSafeReconnectUrl } from '../../deeplinkValidation'
 
 const pendingBrowserReconnects = new Map<string, { requestId: string; timestamp: number }>()
 
@@ -70,21 +71,6 @@ export async function handleGetHyperpodSessionAsync(req: IncomingMessage, res: S
     }
 }
 
-function isValidReconnectUrl(refreshUrl: string): boolean {
-    try {
-        const parsed = new URL(refreshUrl)
-        if (parsed.protocol === 'http:') {
-            return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
-        }
-        if (parsed.protocol === 'https:') {
-            return parsed.hostname.endsWith('.sagemaker.aws') || parsed.hostname.endsWith('.asfiovnxocqpcry.com')
-        }
-        return false
-    } catch {
-        return false
-    }
-}
-
 async function triggerBrowserReconnectionAsync(connectionKey: string, res: ServerResponse): Promise<void> {
     try {
         const allMappings = await readHyperpodMapping()
@@ -96,8 +82,10 @@ async function triggerBrowserReconnectionAsync(connectionKey: string, res: Serve
             return
         }
 
-        if (!isValidReconnectUrl(mapping.refreshUrl)) {
-            console.error(`Invalid refreshUrl for ${connectionKey}: ${mapping.refreshUrl}`)
+        // The stored refreshUrl comes from a deeplink. Never pass an unvalidated URL to open(): on Windows it is
+        // run by PowerShell.
+        if (!isSafeReconnectUrl(mapping.refreshUrl, { allowQuery: false })) {
+            console.error(`Invalid refreshUrl for ${connectionKey}`)
             res.writeHead(400, { 'Content-Type': 'text/plain' })
             res.end('Invalid reconnection URL.')
             return
@@ -107,9 +95,9 @@ async function triggerBrowserReconnectionAsync(connectionKey: string, res: Serve
         const reconnectRequestId = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`
 
         const callbackUrl = `http://localhost:${serverInfo.port}/refresh_token`
-        const separator = mapping.refreshUrl.includes('?') ? '&' : '?'
-        const reconnectUrl = `${mapping.refreshUrl}${separator}reconnect_callback_url=${encodeURIComponent(callbackUrl)}&reconnect_request_id=${encodeURIComponent(reconnectRequestId)}&connection_identifier=${encodeURIComponent(connectionKey)}`
+        const reconnectUrl = `${mapping.refreshUrl}?reconnect_callback_url=${encodeURIComponent(callbackUrl)}&reconnect_request_id=${encodeURIComponent(reconnectRequestId)}&connection_identifier=${encodeURIComponent(connectionKey)}`
 
+        assertSafeReconnectUrl(reconnectUrl)
         pendingBrowserReconnects.set(connectionKey, { requestId: reconnectRequestId, timestamp: Date.now() })
 
         console.log(`Opening browser for HyperPod reconnection (async): ${connectionKey}`)

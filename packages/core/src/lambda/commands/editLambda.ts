@@ -230,6 +230,8 @@ export async function editLambda(lambda: LambdaFunction, source?: 'workspace' | 
     })
 }
 
+const accountMismatchCode = 'LambdaAccountMismatch'
+
 export async function promptConsoleLogin(): Promise<boolean> {
     const continueBtn = localizedText.continueText
     const useOtherMethodBtn = localize('AWS.lambda.open.useOtherMethod', 'Use a different sign-in method')
@@ -267,7 +269,27 @@ export async function promptConsoleLogin(): Promise<boolean> {
  * @param region - AWS region
  * @returns Lambda function information with a link to download the deployment package
  */
-export async function getFunctionWithFallback(name: string, region: string): Promise<GetFunctionCommandOutput> {
+export async function getFunctionWithFallback(
+    name: string,
+    region: string,
+    expectedAccountId?: string
+): Promise<GetFunctionCommandOutput> {
+    /**
+     * Fetches the function and, if `expectedAccountId` is given, checks that the function came from that account.
+     * The check uses the ARN returned by Lambda, so it reflects the credentials actually used (including credentials
+     * from a console login that happened moments ago). A mismatch is treated like other credential mismatches below.
+     */
+    async function fetchFunction(): Promise<GetFunctionCommandOutput> {
+        const output = await getFunctionWithCredentials(region, name)
+        if (expectedAccountId !== undefined) {
+            const actualAccountId = output.Configuration?.FunctionArn?.split(':')[4]
+            if (actualAccountId !== expectedAccountId) {
+                throw new ToolkitError('Function is not in the expected account', { code: accountMismatchCode })
+            }
+        }
+        return output
+    }
+
     const activeConnection = await getIAMConnection({ prompt: false })
     // Tracks if we've already attempted console credentials
     let calledConsoleLogin = false
@@ -283,7 +305,7 @@ export async function getFunctionWithFallback(name: string, region: string): Pro
     }
 
     try {
-        return await getFunctionWithCredentials(region, name)
+        return await fetchFunction()
     } catch (error: any) {
         // Detect credential mismatches (ResourceNotFoundException, AccessDeniedException)
         let message: string | undefined
@@ -291,6 +313,11 @@ export async function getFunctionWithFallback(name: string, region: string): Pro
             message = localize('AWS.lambda.open.functionNotFound', 'Function not found in current account.')
         } else if (error.name === 'AccessDeniedException') {
             message = localize('AWS.lambda.open.accessDenied', 'Local credentials lack permission to access function.')
+        } else if (error.code === accountMismatchCode) {
+            message = localize(
+                'AWS.lambda.open.accountMismatch',
+                'Function is in a different account than your current credentials.'
+            )
         }
 
         if (message) {
@@ -310,7 +337,7 @@ export async function getFunctionWithFallback(name: string, region: string): Pro
                 })
             }
             await setupConsoleConnection(name, region)
-            return await getFunctionWithCredentials(region, name)
+            return await fetchFunction()
         }
     }
 }
@@ -320,10 +347,13 @@ export async function getFunctionWithFallback(name: string, region: string): Pro
  * Retrieves IAM credentials (with console fallback), downloads function code, and opens it in a new workspace.
  * Note: IAM credentials are required to interact with AWS resources, even for SSO users.
  */
-export async function openLambdaFolderForEdit(name: string, region: string) {
+/**
+ * @param expectedAccountId If set (the link named a function ARN), the function must come from this account.
+ */
+export async function openLambdaFolderForEdit(name: string, region: string, expectedAccountId?: string) {
     const downloadLocation = getTempLocation(name, region)
 
-    const getFunctionOutput = await getFunctionWithFallback(name, region)
+    const getFunctionOutput = await getFunctionWithFallback(name, region, expectedAccountId)
     const configuration = getFunctionOutput.Configuration
     await editLambda(
         {

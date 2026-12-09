@@ -42,7 +42,7 @@ describe('SMUS URI Handler', function () {
             domain: 'd-abc123',
             user_profile: 'test-user',
             session: 'sess-abc123',
-            ws_url: 'wss://ssm.us-west-2.amazonaws.com/stream',
+            ws_url: 'wss://ssmmessages.us-west-2.amazonaws.com/stream',
             'cell-number': '1',
             token: 'bearer-token-xyz',
         }
@@ -144,7 +144,7 @@ describe('SMUS URI Handler', function () {
             domain: 'd-abc123',
             user_profile: 'test-user',
             session: 'sess-abc123',
-            ws_url: 'wss://ssm.us-west-2.amazonaws.com/stream',
+            ws_url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/sess-abc123?role=publish_subscribe',
             'cell-number': 'test/data with spaces',
             token: 'bearer-token-xyz',
         }
@@ -153,7 +153,8 @@ describe('SMUS URI Handler', function () {
         await handler.handleUri(uri)
 
         assert.ok(deeplinkConnectStub.calledOnce)
-        const expectedUrl = 'wss://ssm.us-west-2.amazonaws.com/stream&cell-number=test%2Fdata%20with%20spaces'
+        const expectedUrl =
+            'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/sess-abc123?role=publish_subscribe&cell-number=test%2Fdata%20with%20spaces'
         assert.deepStrictEqual(deeplinkConnectStub.firstCall.args[3], expectedUrl)
     })
 
@@ -163,7 +164,7 @@ describe('SMUS URI Handler', function () {
             domain: 'd-abc123',
             user_profile: 'test-user',
             session: 'sess-abc123',
-            ws_url: 'wss://ssm.us-west-2.amazonaws.com/stream',
+            ws_url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/sess-abc123?role=publish_subscribe',
             'cell-number': 'test123',
             token: 'bearer-token-xyz',
             ...amzHeaderParams,
@@ -182,7 +183,7 @@ describe('SMUS URI Handler', function () {
             domain: 'd-abc123',
             user_profile: 'test-user',
             session: 'sess-abc123',
-            ws_url: 'wss://ssm.us-west-2.amazonaws.com/stream',
+            ws_url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/sess-abc123?role=publish_subscribe',
             'cell-number': '1',
             token: 'bearer-token-xyz',
         }
@@ -207,6 +208,75 @@ describe('SMUS URI Handler', function () {
             assert.ok(deeplinkConnectStub.calledOnce)
             assert.strictEqual(deeplinkConnectStub.firstCall.args[isSmusArgIndex], true)
             assert.strictEqual(deeplinkConnectStub.firstCall.args[refreshUrlArgIndex], undefined)
+        })
+    })
+
+    describe('rejects injection payloads', function () {
+        const baseParams = {
+            connection_identifier: 'arn:aws:sagemaker:us-west-2:123456789012:space/d-abc123/my-space',
+            domain: 'd-abc123',
+            user_profile: 'test-user',
+            session: 'sess-abc123',
+            ws_url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/sess-abc123?role=publish_subscribe',
+            'cell-number': '1',
+            token: 'bearer-token-xyz',
+        }
+
+        for (const payload of ['&calc.exe', '|calc', '"&calc&"', '%COMSPEC%', '^calc', '>out.txt']) {
+            it(`rejects connection_identifier containing ${JSON.stringify(payload)}`, async function () {
+                const params = { ...baseParams, connection_identifier: `${baseParams.connection_identifier}${payload}` }
+                assert.throws(() => parseConnectParams(new SearchParams(params)), /Invalid "connection_identifier"/)
+
+                // Via the URI handler an unencoded `&` splits the parameter, so the payload never reaches
+                // deeplinkConnect either way.
+                await handler.handleUri(createConnectUri(params))
+                if (deeplinkConnectStub.called) {
+                    assert.strictEqual(deeplinkConnectStub.firstCall.args[1], baseParams.connection_identifier)
+                }
+            })
+        }
+
+        it('rejects unsafe reconnect_base_url values', function () {
+            for (const reconnectBaseUrl of [
+                'https://d-abc123xyz789.sagemaker.us-west-2.on.aws/projects/$(calc)',
+                'https://d-abc123xyz789.sagemaker.us-west-2.on.aws/projects/`calc`',
+                'https://d-abc123xyz789.sagemaker.us-west-2.on.aws/projects/x"; calc; "',
+                'https://d-abc123xyz789.sagemaker.us-west-2.on.aws/projects/x?next=https://evil.com',
+                'https://attacker.example.com/projects/x',
+                'https://d-abc.sagemaker.us-west-2.on.aws.attacker.com/x',
+                'http://d-abc123xyz789.sagemaker.us-west-2.on.aws/projects/x',
+                'file:///C:/Windows/System32/calc.exe',
+            ]) {
+                const query = new SearchParams({ ...baseParams, reconnect_base_url: reconnectBaseUrl })
+                assert.throws(() => parseConnectParams(query), /Invalid "reconnect_base_url"/, reconnectBaseUrl)
+            }
+        })
+
+        it('rejects a ws_url that does not point at SSM', function () {
+            const query = new SearchParams({ ...baseParams, ws_url: 'wss://attacker.example.com/v1/data-channel/x' })
+            assert.throws(() => parseConnectParams(query), /Invalid "ws_url"/)
+        })
+
+        it('accepts the DataZone domain id the SMUS console sends as domain', function () {
+            // Shape of a console-generated link (IAM-based domain): domain is the DataZone id, not the SageMaker id.
+            for (const domain of ['dzd-azssrim1ovavdc', 'dzd_d3hr1nfjbtwui1', 'd-abc123']) {
+                const query = new SearchParams({
+                    ...baseParams,
+                    domain,
+                    user_profile: '6e46a23a-c5b3-4c36-8dbb-5c06c45a9ce1',
+                    smus_domain_id: 'dzd-azssrim1ovavdc',
+                    smus_auth_mode: 'iam',
+                    smus_domain_mode: 'iam',
+                })
+                assert.doesNotThrow(() => parseConnectParams(query), domain)
+            }
+        })
+
+        it('rejects a domain with shell-special characters', function () {
+            for (const domain of ['dzd-abc&calc', 'dzd-abc"', 'dzd-abc/../x', 'dzd-', 'evil.com']) {
+                const query = new SearchParams({ ...baseParams, domain })
+                assert.throws(() => parseConnectParams(query), /Invalid "domain"/, domain)
+            }
         })
     })
 })

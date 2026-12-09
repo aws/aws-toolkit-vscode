@@ -34,7 +34,7 @@ describe('handleRefreshToken', () => {
 
     it('responds with 500 if setSession throws', async () => {
         ctx.req = {
-            url: '/refresh?connection_identifier=abc&request_id=req123&ws_url=wss://abc&token=tok123&session=sess123',
+            url: '/refresh?connection_identifier=abc&request_id=req123&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/abc&token=tok123&session=sess123',
         }
         ctx.storeStub.setSession.throws(new Error('store error'))
 
@@ -46,7 +46,7 @@ describe('handleRefreshToken', () => {
 
     it('responds with 200 if session is saved successfully', async () => {
         ctx.req = {
-            url: '/refresh?connection_identifier=abc&request_id=req123&ws_url=wss://abc&token=tok123&session=sess123',
+            url: '/refresh?connection_identifier=abc&request_id=req123&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/abc&token=tok123&session=sess123',
         }
 
         await handleRefreshToken(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
@@ -57,15 +57,33 @@ describe('handleRefreshToken', () => {
             ctx.storeStub.setSession.calledWith('abc', 'req123', {
                 sessionId: 'sess123',
                 token: 'tok123',
-                url: 'wss://abc',
+                url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/abc',
             })
         )
     })
 
+    for (const [name, query] of [
+        ['attacker ws_url', 'ws_url=wss://attacker.example.com/x&token=tok&session=sess'],
+        ['non-wss ws_url', 'ws_url=https://ssmmessages.us-west-2.amazonaws.com/x&token=tok&session=sess'],
+        ['token with quote', 'ws_url=wss://ssmmessages.us-west-2.amazonaws.com/x&token=tok%22x&session=sess'],
+        ['session with ampersand', 'ws_url=wss://ssmmessages.us-west-2.amazonaws.com/x&token=tok&session=s%26calc'],
+    ]) {
+        it(`responds with 400 and does not save the session for ${name}`, async () => {
+            ctx.req = { url: `/refresh?connection_identifier=ws%3Ans%3Acluster&request_id=req1&${query}` }
+            readHyperpodMappingStub.resolves({})
+
+            await handleRefreshToken(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
+
+            assert(ctx.resWriteHead.calledWith(400))
+            assert(writeHyperpodMappingStub.notCalled)
+            assert(ctx.storeStub.setSession.notCalled)
+        })
+    }
+
     describe('HyperPod connection key handling', () => {
         it('writes fresh entry to hyperpod mapping file for HyperPod connection key', async () => {
             ctx.req = {
-                url: '/refresh?connection_identifier=mg-test%3Adefault%3Amy-cluster&request_id=req1&ws_url=wss://stream&token=tok&session=sess',
+                url: '/refresh?connection_identifier=mg-test%3Adefault%3Amy-cluster&request_id=req1&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/stream&token=tok&session=sess',
             }
             readHyperpodMappingStub.resolves({})
 
@@ -76,7 +94,7 @@ describe('handleRefreshToken', () => {
             assert.deepStrictEqual(writtenMapping.deepLink['mg-test:default:my-cluster'].requests['req1'], {
                 sessionId: 'sess',
                 token: 'tok',
-                url: 'wss://stream',
+                url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/stream',
                 status: 'fresh',
             })
             assert(ctx.resWriteHead.calledWith(200))
@@ -84,7 +102,7 @@ describe('handleRefreshToken', () => {
 
         it('does not use SessionStore for HyperPod connection keys', async () => {
             ctx.req = {
-                url: '/refresh?connection_identifier=ws%3Ans%3Acluster&request_id=req1&ws_url=wss://s&token=t&session=s',
+                url: '/refresh?connection_identifier=ws%3Ans%3Acluster&request_id=req1&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/s&token=t&session=s',
             }
             readHyperpodMappingStub.resolves({})
 
@@ -97,7 +115,7 @@ describe('handleRefreshToken', () => {
 
         it('uses SessionStore for ARN-based connection identifiers', async () => {
             ctx.req = {
-                url: '/refresh?connection_identifier=arn%3Aaws%3Asagemaker%3Aus-west-2%3A123%3Aspace%2Fmy-space&request_id=req1&ws_url=wss://s&token=t&session=s',
+                url: '/refresh?connection_identifier=arn%3Aaws%3Asagemaker%3Aus-west-2%3A123%3Aspace%2Fmy-space&request_id=req1&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/s&token=t&session=s',
             }
 
             await handleRefreshToken(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
@@ -111,7 +129,7 @@ describe('handleRefreshToken', () => {
 
         it('preserves existing deepLink entries when adding new request', async () => {
             ctx.req = {
-                url: '/refresh?connection_identifier=ws%3Ans%3Acluster&request_id=req2&ws_url=wss://new&token=newtok&session=newsess',
+                url: '/refresh?connection_identifier=ws%3Ans%3Acluster&request_id=req2&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/new&token=newtok&session=newsess',
             }
             readHyperpodMappingStub.resolves({
                 deepLink: {
@@ -131,7 +149,7 @@ describe('handleRefreshToken', () => {
             assert.deepStrictEqual(written.deepLink['ws:ns:cluster'].requests['req2'], {
                 sessionId: 'newsess',
                 token: 'newtok',
-                url: 'wss://new',
+                url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/new',
                 status: 'fresh',
             })
         })

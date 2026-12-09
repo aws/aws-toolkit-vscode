@@ -1,3 +1,8 @@
+## 4.21.0 2026-12-08
+
+- **Bug Fix** Deeplinks: Validate SageMaker AI, SageMaker Unified Studio, HyperPod, CodeCatalyst, and Lambda deeplink parameters and reconnect URLs before acting on them, and disable SSH agent forwarding for new SageMaker SSH config entries
+- **Bug Fix** Credentials: VS Code freezes or the extension host crashes (out of memory) when ~/.aws/config or ~/.aws/credentials contains many profiles
+
 ## 4.20.0 2026-11-19
 
 - **Feature** CDK: start the CDK Language Server (`cdk lsp`) from your installed CDK CLI, linking construct source, synthesized template, and policy violations
