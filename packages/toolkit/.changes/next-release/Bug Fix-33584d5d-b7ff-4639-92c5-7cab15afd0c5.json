@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "Opening a function for editing from the AWS Console replaced the current VS Code window instead of opening a new one"
+}
