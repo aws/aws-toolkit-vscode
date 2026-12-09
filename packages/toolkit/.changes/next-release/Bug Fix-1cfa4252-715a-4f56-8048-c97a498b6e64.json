@@ -1,4 +1,0 @@
-{
-	"type": "Bug Fix",
-	"description": "Deeplinks: Validate SageMaker AI, SageMaker Unified Studio, HyperPod, CodeCatalyst, and Lambda deeplink parameters and reconnect URLs before acting on them, and disable SSH agent forwarding for new SageMaker SSH config entries"
-}
