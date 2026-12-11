@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "Lambda: VS Code can freeze while showing Java or C# handler CodeLenses for a method whose parameters contain an unclosed generic, such as `List<SomeLongTypeName`"
+}
