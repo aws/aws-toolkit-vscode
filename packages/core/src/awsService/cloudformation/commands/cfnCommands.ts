@@ -44,6 +44,7 @@ import {
     getFilePath,
 } from '../ui/inputBox'
 import { DiffWebviewProvider } from '../ui/diffWebviewProvider'
+import { changeSetHooksToValidationDetails } from '../hooks/changeSetHooks'
 import { showErrorMessage } from '../ui/message'
 import { getLastValidation, setLastValidation, Validation } from '../stacks/actions/validationWorkflow'
 import {
@@ -134,7 +135,7 @@ export function viewChangeSetCommand(client: LanguageClient, diffProvider: DiffW
                 describeChangeSetResult.changes,
                 params.changeSetName,
                 true,
-                [],
+                changeSetHooksToValidationDetails(describeChangeSetResult.hooks),
                 describeChangeSetResult.deploymentMode,
                 describeChangeSetResult.status
             )

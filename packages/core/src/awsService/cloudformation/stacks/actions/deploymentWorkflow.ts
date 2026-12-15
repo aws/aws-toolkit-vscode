@@ -40,6 +40,16 @@ export class Deployment {
         this.pollForProgress()
     }
 
+    private async describeHookFailures() {
+        try {
+            const result = await describeDeploymentStatus(this.client, { id: this.id })
+            return result.HookFailures
+        } catch (error) {
+            getLogger().warn(`Could not read hook results for stack ${this.stackName}: ${extractErrorMessage(error)}`)
+            return undefined
+        }
+    }
+
     private pollForProgress() {
         const interval = setInterval(() => {
             getDeploymentStatus(this.client, { id: this.id })
@@ -58,14 +68,15 @@ export class Deployment {
                             break
                         case StackActionPhase.DEPLOYMENT_COMPLETE:
                             if (deploymentResult.state === StackActionState.SUCCESSFUL) {
-                                showDeploymentSuccess(this.stackName)
+                                showDeploymentSuccess(this.stackName, await this.describeHookFailures())
                             } else {
                                 const describeDeploymentStatusResult = await describeDeploymentStatus(this.client, {
                                     id: this.id,
                                 })
                                 showDeploymentFailure(
                                     this.stackName,
-                                    describeDeploymentStatusResult.FailureReason ?? 'UNKNOWN'
+                                    describeDeploymentStatusResult.FailureReason ?? 'UNKNOWN',
+                                    describeDeploymentStatusResult.HookFailures
                                 )
                             }
                             void commands.executeCommand(commandKey('stacks.refresh'))
@@ -79,7 +90,8 @@ export class Deployment {
                             })
                             showDeploymentFailure(
                                 this.stackName,
-                                describeDeplomentStatusResult.FailureReason ?? 'UNKNOWN'
+                                describeDeplomentStatusResult.FailureReason ?? 'UNKNOWN',
+                                describeDeplomentStatusResult.HookFailures
                             )
                             void commands.executeCommand(commandKey('stacks.refresh'))
                             this.statusBarHandle?.release()

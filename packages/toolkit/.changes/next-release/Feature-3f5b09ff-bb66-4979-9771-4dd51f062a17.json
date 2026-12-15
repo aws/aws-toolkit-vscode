@@ -1,0 +1,4 @@
+{
+	"type": "Feature",
+	"description": "CloudFormation: Validation, deployment and change set views show which hooks blocked or warned on a stack operation"
+}

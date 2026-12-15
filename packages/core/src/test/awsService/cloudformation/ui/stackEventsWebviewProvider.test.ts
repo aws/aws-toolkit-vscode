@@ -259,6 +259,71 @@ describe('StackEventsWebviewProvider', () => {
         assert.ok(html.includes('HOOK_COMPLETE_SUCCEEDED'))
     })
 
+    it('should render the hook name as a copyable, encoded span', async () => {
+        mockClient.sendRequest.resolves({
+            events: [
+                {
+                    EventId: 'event-1',
+                    StackName: 'test-stack',
+                    Timestamp: new Date(),
+                    ResourceStatus: 'CREATE_COMPLETE',
+                    HookType: 'Private::Guard::"Check"',
+                    HookStatus: 'HOOK_COMPLETE_FAILED',
+                },
+            ],
+            nextToken: undefined,
+        })
+
+        const view = createMockView()
+        provider.resolveWebviewView(view as any)
+        await provider.showStackEvents('test-stack')
+
+        const html = view.webview.html
+        assert.ok(
+            html.includes(
+                '<span class="hook-name" data-hook-name="Private::Guard::&quot;Check&quot;">Private::Guard::&quot;Check&quot;</span> (HOOK_COMPLETE_FAILED)'
+            )
+        )
+        assert.ok(html.includes('navigator.clipboard.writeText(name)'))
+    })
+
+    it('should show a hook from a child event on its operation row', async () => {
+        mockClient.sendRequest.resolves({
+            events: [
+                {
+                    EventId: 'event-1',
+                    StackName: 'test-stack',
+                    Timestamp: new Date(),
+                    ResourceStatus: 'UPDATE_FAILED',
+                    OperationId: 'op-123',
+                },
+                {
+                    EventId: 'event-2',
+                    StackName: 'test-stack',
+                    Timestamp: new Date(),
+                    ResourceStatus: 'UPDATE_IN_PROGRESS',
+                    OperationId: 'op-123',
+                    HookType: 'Private::Guard::S3Check',
+                    HookStatus: 'HOOK_COMPLETE_FAILED',
+                },
+            ],
+            nextToken: undefined,
+        })
+
+        const view = createMockView()
+        provider.resolveWebviewView(view as any)
+        await provider.showStackEvents('test-stack')
+
+        const html = view.webview.html
+        const parentRow = html.slice(
+            html.indexOf('<tr class="parent-row"'),
+            html.indexOf('</tr>', html.indexOf('<tr class="parent-row"'))
+        )
+        assert.ok(parentRow.includes('UPDATE_FAILED'))
+        assert.ok(parentRow.includes('data-hook-name="Private::Guard::S3Check"'))
+        assert.ok(parentRow.includes('(HOOK_COMPLETE_FAILED)'))
+    })
+
     it('should not show Hook Invocation column when no hooks present', async () => {
         mockClient.sendRequest.resolves({
             events: [

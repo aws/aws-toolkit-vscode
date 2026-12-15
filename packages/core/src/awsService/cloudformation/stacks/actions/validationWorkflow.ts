@@ -122,7 +122,8 @@ export class Validation {
                             } else {
                                 showValidationFailure(
                                     this.stackName,
-                                    describeValidationStatusResult.FailureReason ?? 'UNKNOWN'
+                                    describeValidationStatusResult.FailureReason ?? 'UNKNOWN',
+                                    describeValidationStatusResult.HookFailures
                                 )
                             }
                             void commands.executeCommand(commandKey('stacks.refresh'))
@@ -136,7 +137,8 @@ export class Validation {
                             })
                             showValidationFailure(
                                 this.stackName,
-                                describeValidationStatusResult.FailureReason ?? 'UNKNOWN'
+                                describeValidationStatusResult.FailureReason ?? 'UNKNOWN',
+                                describeValidationStatusResult.HookFailures
                             )
                             void commands.executeCommand('workbench.panel.markers.view.focus')
                             void commands.executeCommand(commandKey('stacks.refresh'))
