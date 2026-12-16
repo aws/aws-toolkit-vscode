@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "CloudFormation: The error shown when cloning resources fails said \"clon\" instead of \"clone\""
+}
