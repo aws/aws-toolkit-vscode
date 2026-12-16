@@ -8,6 +8,8 @@ import * as sinon from 'sinon'
 import { CloudFormationExplorer } from '../../../../awsService/cloudformation/explorer/explorer'
 import { HooksManager } from '../../../../awsService/cloudformation/hooks/hooksManager'
 import { AWSTreeNodeBase } from '../../../../shared/treeview/nodes/awsTreeNodeBase'
+import { HooksNode } from '../../../../awsService/cloudformation/explorer/nodes/hooksNode'
+import globals from '../../../../shared/extensionGlobals'
 
 describe('CloudFormationExplorer', () => {
     let sandbox: sinon.SinonSandbox
@@ -58,5 +60,33 @@ describe('CloudFormationExplorer', () => {
 
         assert.strictEqual(invalidate.called, false)
         assert.deepStrictEqual(fired, [undefined])
+    })
+
+    function rootExplorer(withHooks: boolean): CloudFormationExplorer {
+        sandbox.stub(globals.awsContext, 'getCredentialProfileName').returns('profile:default')
+        const root = new CloudFormationExplorer(
+            { isLoaded: () => false } as any,
+            {} as any,
+            {} as any,
+            {} as any,
+            {} as any,
+            { getSelectedEnvironmentName: () => undefined } as any,
+            withHooks ? hooksManager : undefined
+        )
+        sandbox.stub(root.regionManager, 'getSelectedRegion').returns('us-east-1')
+        return root
+    }
+
+    it('shows the Hooks node when a hooks manager is provided', async () => {
+        const children = await rootExplorer(true).getChildren()
+
+        assert.strictEqual(children.filter((child) => child instanceof HooksNode).length, 1)
+    })
+
+    it('hides the Hooks node when no hooks manager is provided', async () => {
+        const children = await rootExplorer(false).getChildren()
+
+        assert.strictEqual(children.length, 4)
+        assert.strictEqual(children.filter((child) => child instanceof HooksNode).length, 0)
     })
 })

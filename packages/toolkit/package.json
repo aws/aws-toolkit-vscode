@@ -1606,6 +1606,14 @@
                     "when": "false"
                 },
                 {
+                    "command": "aws.cloudformation.hooks.refresh",
+                    "when": "aws.cloudformation.hooksSupported"
+                },
+                {
+                    "command": "aws.cloudformation.api.loadMoreHooks",
+                    "when": "false"
+                },
+                {
                     "command": "aws.cloudformation.server.restartServer",
                     "when": "false"
                 }

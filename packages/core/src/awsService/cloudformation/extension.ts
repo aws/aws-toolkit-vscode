@@ -74,6 +74,8 @@ import { getLogger } from '../../shared/logger/logger'
 import { ChangeSetsManager } from './stacks/changeSetsManager'
 import { CfnEnvironmentManager } from './cfn-init/cfnEnvironmentManager'
 import { HooksManager } from './hooks/hooksManager'
+import { minHooksServerVersion, serverSupportsHooks } from './hooks/hooksSupport'
+import { setContext } from '../../shared/vscode/setContext'
 import { CfnEnvironmentSelector } from './ui/cfnEnvironmentSelector'
 import { CfnInitUiInterface } from './cfn-init/cfnInitUiInterface'
 import { CfnInitCliCaller } from './cfn-init/cfnInitCliCaller'
@@ -194,6 +196,14 @@ async function setupPostStart(client: LanguageClient, serverProvider: LspServerP
 
     const stacksManager = new StacksManager(client)
     const hooksManager = new HooksManager(client)
+    const serverVersion = client.initializeResult?.serverInfo?.version
+    const hooksSupported = serverSupportsHooks(serverVersion)
+    await setContext('aws.cloudformation.hooksSupported', hooksSupported)
+    if (!hooksSupported) {
+        getLogger('awsCfnLsp').info(
+            `CloudFormation hooks need language server ${minHooksServerVersion} or later; server version is ${serverVersion ?? 'unknown'}`
+        )
+    }
     const documentManager = new DocumentManager(client)
     const resourceSelector = new ResourceSelector(client)
     const resourcesManager = new ResourcesManager(client, resourceSelector)
@@ -219,7 +229,7 @@ async function setupPostStart(client: LanguageClient, serverProvider: LspServerP
         documentManager,
         globals.regionProvider,
         environmentManager,
-        hooksManager
+        hooksSupported ? hooksManager : undefined
     )
 
     resourceSelector.setRefreshCallback(() => cfnExplorer.refresh())
