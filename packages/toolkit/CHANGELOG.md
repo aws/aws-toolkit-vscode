@@ -1,3 +1,7 @@
+## 4.22.0 2026-12-17
+
+- **Bug Fix** Opening a function for editing from the AWS Console replaced the current VS Code window instead of opening a new one
+
 ## 4.21.0 2026-12-08
 
 - **Bug Fix** Deeplinks: Validate SageMaker AI, SageMaker Unified Studio, HyperPod, CodeCatalyst, and Lambda deeplink parameters and reconnect URLs before acting on them, and disable SSH agent forwarding for new SageMaker SSH config entries
