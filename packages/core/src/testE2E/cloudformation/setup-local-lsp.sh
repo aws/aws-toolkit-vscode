@@ -72,7 +72,11 @@ cd "$LSP_DIR"
 # Download and extract
 echo "Downloading: $DOWNLOAD_URL"
 curl -sL -o lsp-server.zip "$DOWNLOAD_URL"
-unzip -q lsp-server.zip
+if command -v unzip >/dev/null 2>&1; then
+    unzip -q lsp-server.zip
+else
+    powershell.exe -NoProfile -Command "\$ErrorActionPreference = 'Stop'; Expand-Archive -Path lsp-server.zip -DestinationPath . -Force"
+fi
 rm lsp-server.zip
 
 # Find the actual LSP server file
