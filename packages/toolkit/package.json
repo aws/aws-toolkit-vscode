@@ -364,11 +364,13 @@
                 },
                 "aws.cloudformation.diagnostics.cfnLint.path": {
                     "type": "string",
+                    "scope": "machine",
                     "default": "",
                     "description": "Path to locally installed cfn-lint executable. If empty, uses bundled version."
                 },
                 "aws.cloudformation.diagnostics.cfnLint.customization": {
                     "type": "object",
+                    "scope": "machine",
                     "default": {
                         "includeChecks": [
                             "I"
@@ -516,6 +518,7 @@
                 },
                 "aws.cloudformation.diagnostics.cfnGuard.rulesFile": {
                     "type": "string",
+                    "scope": "machine",
                     "default": "",
                     "description": "Path to custom cfn-guard rules file. If empty, uses default rule packs."
                 },
