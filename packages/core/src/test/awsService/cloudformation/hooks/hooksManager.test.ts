@@ -331,4 +331,61 @@ describe('HooksManager', () => {
             assert.strictEqual(mockClient.sendRequest.callCount, 2)
         })
     })
+
+    describe('stale configuration responses', () => {
+        let resolveOld: (value: unknown) => void
+        let rejectOld: (reason: unknown) => void
+
+        beforeEach(() => {
+            mockClient.sendRequest = sandbox.stub()
+            mockClient.sendRequest.onFirstCall().returns(
+                new Promise((resolve, reject) => {
+                    resolveOld = resolve
+                    rejectOld = reject
+                })
+            )
+            mockClient.sendRequest.onSecondCall().resolves({ configuration: '{"region":"new"}' })
+        })
+
+        it('should not return a configuration that resolves after invalidateConfigurations', async () => {
+            const pending = manager.getCachedConfiguration('Hook1')
+
+            manager.invalidateConfigurations()
+            resolveOld({ configuration: '{"region":"old"}' })
+
+            assert.strictEqual(await pending, '{"region":"new"}')
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+        })
+
+        it('should not return a configuration that resolves after clear', async () => {
+            const pending = manager.getCachedConfiguration('Hook1')
+
+            manager.clear()
+            resolveOld({ configuration: '{"region":"old"}' })
+
+            assert.strictEqual(await pending, '{"region":"new"}')
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+        })
+
+        it('should not surface an error that arrives after clear', async () => {
+            const pending = manager.getCachedConfiguration('Hook1')
+
+            manager.clear()
+            rejectOld(new Error('The security token included in the request is expired'))
+
+            assert.strictEqual(await pending, '{"region":"new"}')
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+        })
+
+        it('should share the new request with reads made after clear', async () => {
+            const stale = manager.getCachedConfiguration('Hook1')
+
+            manager.clear()
+            const fresh = manager.getCachedConfiguration('Hook1')
+            resolveOld({ configuration: '{"region":"old"}' })
+
+            assert.deepStrictEqual(await Promise.all([stale, fresh]), ['{"region":"new"}', '{"region":"new"}'])
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+        })
+    })
 })

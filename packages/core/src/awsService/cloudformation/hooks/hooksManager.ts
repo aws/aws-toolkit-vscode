@@ -15,6 +15,7 @@ export class HooksManager implements Disposable {
     private nextToken?: string
     private loaded = false
     private generation = 0
+    private configurationGeneration = 0
     private readonly listeners: HooksChangeListener[] = []
     private readonly configurations = new Map<string, Promise<string>>()
 
@@ -64,7 +65,7 @@ export class HooksManager implements Disposable {
         this.nextToken = undefined
         this.loaded = false
         this.generation++
-        this.configurations.clear()
+        this.invalidateConfigurations()
     }
 
     private notifyListeners(): void {
@@ -85,7 +86,17 @@ export class HooksManager implements Disposable {
         if (cached) {
             return cached
         }
-        const pending = this.getConfiguration(typeName)
+        const generation = this.configurationGeneration
+        const pending = this.getConfiguration(typeName).then(
+            (configuration) =>
+                generation === this.configurationGeneration ? configuration : this.getCachedConfiguration(typeName),
+            (error) => {
+                if (generation === this.configurationGeneration) {
+                    throw error
+                }
+                return this.getCachedConfiguration(typeName)
+            }
+        )
         this.configurations.set(typeName, pending)
         pending.catch(() => {
             if (this.configurations.get(typeName) === pending) {
@@ -96,6 +107,7 @@ export class HooksManager implements Disposable {
     }
 
     invalidateConfigurations(): void {
+        this.configurationGeneration++
         this.configurations.clear()
     }
 
