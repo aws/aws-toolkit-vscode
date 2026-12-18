@@ -1,3 +1,8 @@
+## 4.23.0 2026-12-18
+
+- **Bug Fix** CloudFormation: The error shown when cloning resources fails said "clon" instead of "clone"
+- **Bug Fix** CloudFormation: cfn-lint and cfn-guard path settings can no longer be set from workspace settings
+
 ## 4.22.0 2026-12-17
 
 - **Bug Fix** Opening a function for editing from the AWS Console replaced the current VS Code window instead of opening a new one
