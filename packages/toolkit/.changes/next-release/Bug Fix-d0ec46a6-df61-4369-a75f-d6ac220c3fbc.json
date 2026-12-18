@@ -1,4 +1,0 @@
-{
-	"type": "Bug Fix",
-	"description": "CloudFormation: cfn-lint and cfn-guard path settings can no longer be set from workspace settings"
-}
