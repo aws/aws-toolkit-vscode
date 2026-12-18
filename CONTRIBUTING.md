@@ -223,7 +223,7 @@ To run tests against a specific folder in VSCode, do any one of:
 If the "Copy-Paste Detection" CI job fails, you will find it useful to check things locally. To
 check a specific file:
 
-    npx jscpd --config .github/workflows/jscpd.json --pattern packages/…/src/foo.ts
+    npx jscpd@5.4.3 --config .github/workflows/jscpd.json --pattern packages/…/src/foo.ts
 
 See the [jscpd cli documentation](https://github.com/kucherenko/jscpd/tree/master/apps/jscpd) for
 more options.
