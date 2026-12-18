@@ -13,6 +13,7 @@ describe('AwsCredentialsService', function () {
     let mockStacksManager: any
     let mockResourcesManager: any
     let mockRegionManager: any
+    let mockHooksManager: any
     let mockClient: any
     let credentialsService: AwsCredentialsService
 
@@ -20,11 +21,17 @@ describe('AwsCredentialsService', function () {
         sandbox = sinon.createSandbox()
         mockStacksManager = { reload: sandbox.stub(), hasMore: sandbox.stub().returns(false), clear: sandbox.stub() }
         mockResourcesManager = { reload: sandbox.stub() }
+        mockHooksManager = { clear: sandbox.stub() }
         mockClient = { sendRequest: sandbox.stub() }
 
         const mockRegionManager = { getSelectedRegion: () => 'us-east-1' } as any
 
-        credentialsService = new AwsCredentialsService(mockStacksManager, mockResourcesManager, mockRegionManager)
+        credentialsService = new AwsCredentialsService(
+            mockStacksManager,
+            mockResourcesManager,
+            mockRegionManager,
+            mockHooksManager
+        )
     })
 
     afterEach(function () {
@@ -33,7 +40,12 @@ describe('AwsCredentialsService', function () {
 
     describe('createEncryptedCredentialsRequest', function () {
         beforeEach(function () {
-            credentialsService = new AwsCredentialsService(mockStacksManager, mockResourcesManager, mockRegionManager)
+            credentialsService = new AwsCredentialsService(
+                mockStacksManager,
+                mockResourcesManager,
+                mockRegionManager,
+                mockHooksManager
+            )
         })
 
         it('should create encrypted request with correct structure', async function () {
@@ -77,16 +89,37 @@ describe('AwsCredentialsService', function () {
 
     describe('initialize', function () {
         it('should accept language client', async function () {
-            credentialsService = new AwsCredentialsService(mockStacksManager, mockResourcesManager, mockRegionManager)
+            credentialsService = new AwsCredentialsService(
+                mockStacksManager,
+                mockResourcesManager,
+                mockRegionManager,
+                mockHooksManager
+            )
             await credentialsService.initialize(mockClient)
             // Test passes if no error thrown
             assert(true)
         })
 
         it('should clear stacks', async function () {
-            credentialsService = new AwsCredentialsService(mockStacksManager, mockResourcesManager, mockRegionManager)
+            credentialsService = new AwsCredentialsService(
+                mockStacksManager,
+                mockResourcesManager,
+                mockRegionManager,
+                mockHooksManager
+            )
             await credentialsService.initialize(mockClient)
             assert(mockStacksManager.clear.calledOnce)
+        })
+
+        it('should clear hooks', async function () {
+            credentialsService = new AwsCredentialsService(
+                mockStacksManager,
+                mockResourcesManager,
+                mockRegionManager,
+                mockHooksManager
+            )
+            await credentialsService.initialize(mockClient)
+            assert(mockHooksManager.clear.calledOnce)
         })
     })
 })

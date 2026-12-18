@@ -40,6 +40,7 @@ export type contextKey =
     | 'aws.cloudformation.refreshingAllResources'
     | 'aws.cloudformation.refreshingStacks'
     | 'aws.cloudformation.stacks.detailVisible'
+    | 'aws.cloudformation.hooksSupported'
     | 'aws.toolkit.notifications.show'
     | 'aws.amazonq.editSuggestionActive'
     | 'aws.smus.connected'
