@@ -188,7 +188,7 @@ export function isValidMethodSignature(symbol: vscode.DocumentSymbol): boolean {
  * @param input String to remove generics from
  */
 function stripGenericsFromParams(input: string): string {
-    const cSharpGenericIdentifierRegex = /(?:<{1}(?:\s*[a-zA-Z_@][a-zA-Z0-9._]*[\s,]?)*>{1})/g
+    const cSharpGenericIdentifierRegex = /<(?:\s*[a-zA-Z_@][a-zA-Z0-9._@]*(?:(?:,\s*|\s+)[a-zA-Z_@][a-zA-Z0-9._@]*)*[\s,]?)?>/g
 
     return input.replace(cSharpGenericIdentifierRegex, '')
 }
