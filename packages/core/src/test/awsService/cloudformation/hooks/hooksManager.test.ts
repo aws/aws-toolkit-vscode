@@ -44,27 +44,16 @@ describe('HooksManager', () => {
             assert.strictEqual(manager.isLoaded(), false)
         })
 
-        it('should load hooks on ensureLoaded', async () => {
+        it('should load hooks once across repeated ensureLoaded calls', async () => {
             await manager.ensureLoaded()
-            assert.strictEqual(mockClient.sendRequest.calledOnce, true)
-        })
+            await manager.ensureLoaded()
 
-        it('should not reload on subsequent ensureLoaded calls', async () => {
-            await manager.ensureLoaded()
-            await manager.ensureLoaded()
             assert.strictEqual(mockClient.sendRequest.calledOnce, true)
-        })
-
-        it('should report loaded after ensureLoaded', async () => {
-            await manager.ensureLoaded()
             assert.strictEqual(manager.isLoaded(), true)
-        })
-
-        it('should return hooks after ensureLoaded', async () => {
-            await manager.ensureLoaded()
-            const hooks = manager.get()
-            assert.strictEqual(hooks.length, 2)
-            assert.strictEqual(hooks[0].typeName, 'Private::Guard::S3Check')
+            assert.deepStrictEqual(
+                manager.get().map((h) => h.typeName),
+                ['Private::Guard::S3Check', 'Private::Guard::IAMCheck']
+            )
         })
     })
 
