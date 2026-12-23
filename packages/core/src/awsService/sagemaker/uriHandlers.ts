@@ -8,6 +8,7 @@ import { SearchParams } from '../../shared/vscode/uriHandler'
 import { deeplinkConnect } from './commands'
 import { ExtContext } from '../../shared/extensions'
 import { telemetry } from '../../shared/telemetry/telemetry'
+import { validateHyperpodConnectParams, validateSpaceConnectParams } from './deeplinkValidation'
 
 const amzHeaders = [
     'X-Amz-Security-Token',
@@ -80,7 +81,9 @@ export function register(ctx: ExtContext) {
 export function parseHyperpodConnectParams(query: SearchParams) {
     const requiredParams = query.getFromKeysOrThrow('sessionId', 'streamUrl', 'sessionToken', 'cell-number')
     const optionalParams = query.getFromKeys('workspaceName', 'namespace', 'eksClusterArn', 'refreshUrl')
-    return { ...requiredParams, ...optionalParams }
+    const params = { ...requiredParams, ...optionalParams }
+    validateHyperpodConnectParams(params)
+    return params
 }
 
 export function parseConnectParams(query: SearchParams) {
@@ -96,5 +99,7 @@ export function parseConnectParams(query: SearchParams) {
     const optionalParams = query.getFromKeys('app_type')
 
     const amzHeaderParams = query.getFromKeys(...amzHeaders)
-    return { ...requiredParams, ...optionalParams, ...amzHeaderParams }
+    const params = { ...requiredParams, ...optionalParams, ...amzHeaderParams }
+    validateSpaceConnectParams(params)
+    return params
 }

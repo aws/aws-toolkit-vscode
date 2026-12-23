@@ -29,6 +29,7 @@ import { ToolkitError } from '../shared/errors'
 import { Result } from '../shared/utilities/result'
 import { EnvProvider, VscodeRemoteConnection, createBoundProcess, ensureDependencies } from '../shared/remoteSession'
 import { SshConfig, sshLogFileLocation } from '../shared/sshConfig'
+import { isSafeSshHostname } from '../shared/sshHostname'
 import { fs } from '../shared/fs/fs'
 
 export type DevEnvironmentId = Pick<DevEnvironment, 'id' | 'org' | 'project'>
@@ -152,8 +153,14 @@ export async function prepareDevEnvConnection(
     { id, org, project }: DevEnvironmentId,
     { topic, timeout }: { topic?: string; timeout?: Timeout } = {}
 ): Promise<DevEnvConnection> {
-    const { ssm, vsc, ssh } = (await ensureDependencies()).unwrap()
     const hostNamePrefix = 'aws-devenv-'
+    const hostname = `${hostNamePrefix}${id}`
+    // The hostname is expanded unescaped into the SSH ProxyCommand (run by cmd.exe on Windows), and `id` can come
+    // from a deeplink. Reject it before anything else happens.
+    if (!isSafeSshHostname(hostname)) {
+        throw new ToolkitError('Unable to connect: invalid Dev Environment id', { code: 'InvalidSshHostname' })
+    }
+    const { ssm, vsc, ssh } = (await ensureDependencies()).unwrap()
     const sshConfig = new SshConfig(ssh, hostNamePrefix, connectScriptPrefix)
     const config = await sshConfig.ensureValid()
 
@@ -170,7 +177,6 @@ export async function prepareDevEnvConnection(
         projectName: project.name,
     })
 
-    const hostname = `${hostNamePrefix}${id}`
     const logPrefix = topic ? `codecatalyst ${topic} (${id})` : `codecatalyst (${id})`
     const logger = (data: string) => getLogger().verbose(`${logPrefix}: ${data}`)
     const envProvider = createCodeCatalystEnvProvider(client, ssm, runningDevEnv)

@@ -38,7 +38,9 @@ describe('handleGetSessionAsync', function () {
     })
 
     /** Stubs a not-started session that has a valid refreshUrl (reconnect flow). */
-    function stubNotStartedWithRefreshUrl(refreshUrl = 'https://example.com/refresh') {
+    function stubNotStartedWithRefreshUrl(
+        refreshUrl = 'https://studio-d-abc123.studio.us-east-1.sagemaker.aws/jupyterlab'
+    ) {
         ctx.storeStub.getFreshEntry.returns(Promise.resolve(undefined))
         ctx.storeStub.getStatus.returns(Promise.resolve('not-started'))
         ctx.storeStub.getRefreshUrl.returns(Promise.resolve(refreshUrl))
@@ -115,13 +117,34 @@ describe('handleGetSessionAsync', function () {
 
     it('responds with 202 and opens browser when refreshUrl exists (SMUS)', async function () {
         ctx.req = { url: '/session_async?connection_identifier=abc&request_id=req123' }
-        stubNotStartedWithRefreshUrl('https://smus-console.example.com/refresh')
+        stubNotStartedWithRefreshUrl('https://dzd_abc123.sagemaker.us-east-1.on.aws/projects/p1/code-spaces')
         ctx.storeStub.getIsSMUS.returns(Promise.resolve(true))
 
         await handleGetSessionAsync(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
 
         assertPendingReconnectResponse()
     })
+
+    for (const refreshUrl of [
+        'https://studio-d-abc123.studio.us-east-1.sagemaker.aws/$(calc)',
+        'https://dzd_abc123.sagemaker.us-east-1.on.aws/projects/`calc`',
+        'https://dzd_abc123.sagemaker.us-east-1.on.aws/projects/x"; calc; "',
+        'https://dzd_abc123.sagemaker.us-east-1.on.aws/projects/x?next=https://evil.com',
+        'https://attacker.example.com/refresh',
+        'file:///C:/Windows/System32/calc.exe',
+    ]) {
+        it(`does not open an unsafe refreshUrl: ${refreshUrl}`, async function () {
+            ctx.req = { url: '/session_async?connection_identifier=abc&request_id=req123' }
+            stubNotStartedWithRefreshUrl(refreshUrl)
+            ctx.storeStub.getIsSMUS.returns(Promise.resolve(true))
+
+            await handleGetSessionAsync(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
+
+            assert((utils.open as unknown as sinon.SinonStub).notCalled)
+            assert(ctx.resWriteHead.calledWith(400))
+            assert(ctx.storeStub.markPending.notCalled)
+        })
+    }
 
     it('responds with 500 if unexpected error occurs', async function () {
         ctx.req = { url: '/session_async?connection_identifier=abc&request_id=req123' }

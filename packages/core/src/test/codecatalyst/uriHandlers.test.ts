@@ -6,8 +6,8 @@
 import * as sinon from 'sinon'
 import * as vscode from 'vscode'
 import assert from 'assert'
-import { register } from '../../codecatalyst/uriHandlers'
-import { UriHandler } from '../../shared/vscode/uriHandler'
+import { parseConnectParams, register } from '../../codecatalyst/uriHandlers'
+import { SearchParams, UriHandler } from '../../shared/vscode/uriHandler'
 import { VSCODE_EXTENSION_ID_CONSTANTS } from '../../shared/extensionIds'
 import { CodeCatalystClient } from '../../shared/clients/codecatalystClient'
 import { SeverityLevel } from '../shared/vscode/message'
@@ -119,6 +119,35 @@ describe('CodeCatalyst handlers', function () {
                     region: ssoRegion,
                 })
             )
+        })
+
+        it('rejects a devEnvironmentId with shell metacharacters', async function () {
+            for (const id of ['x&calc', 'x|calc', 'x"&calc&"', 'x%COMSPEC%', 'x^calc', 'x>out', 'a/b', '']) {
+                assert.throws(() => parseConnectParams(new SearchParams({ ...params, devEnvironmentId: id })))
+            }
+            // Via the URI handler an unencoded `&` splits the parameter, so only test payloads without one here.
+            for (const id of ['x|calc', 'x%COMSPEC%', 'x^calc', 'x>out', 'x"calc']) {
+                await handler.handleUri(createConnectUri({ ...params, devEnvironmentId: id }))
+            }
+            assert.ok(openDevEnvMock.notCalled)
+        })
+
+        it('rejects an sso_region that would redirect sign-in to another host', async function () {
+            for (const ssoRegion of ['evil.com#', 'evil.com/', 'us-east-1.evil.com', 'attacker', '../x', 'US-EAST-1']) {
+                const query = new SearchParams({ ...params, sso_start_url: 'https://my-url', sso_region: ssoRegion })
+                assert.throws(() => parseConnectParams(query), /Invalid "sso_region"/, ssoRegion)
+            }
+            await handler.handleUri(
+                createConnectUri({ ...params, sso_start_url: 'https://my-url', sso_region: 'evil.com#' })
+            )
+            assert.ok(openDevEnvMock.notCalled)
+        })
+
+        it('rejects a non-https sso_start_url', function () {
+            for (const startUrl of ['http://my-url', 'javascript:alert(1)', 'https://user:pass@my-url', 'not a url']) {
+                const query = new SearchParams({ ...params, sso_start_url: startUrl, sso_region: 'us-west-2' })
+                assert.throws(() => parseConnectParams(query), /Invalid "sso_start_url"/, startUrl)
+            }
         })
 
         it('checks that the environment exists', async function () {

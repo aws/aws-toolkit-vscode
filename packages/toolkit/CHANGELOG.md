@@ -1,3 +1,29 @@
+## 4.23.0 2026-12-18
+
+- **Bug Fix** CloudFormation: The error shown when cloning resources fails said "clon" instead of "clone"
+- **Bug Fix** CloudFormation: cfn-lint and cfn-guard path settings can no longer be set from workspace settings
+
+## 4.22.0 2026-12-17
+
+- **Bug Fix** Opening a function for editing from the AWS Console replaced the current VS Code window instead of opening a new one
+
+## 4.21.0 2026-12-08
+
+- **Bug Fix** Deeplinks: Validate SageMaker AI, SageMaker Unified Studio, HyperPod, CodeCatalyst, and Lambda deeplink parameters and reconnect URLs before acting on them, and disable SSH agent forwarding for new SageMaker SSH config entries
+- **Bug Fix** Credentials: VS Code freezes or the extension host crashes (out of memory) when ~/.aws/config or ~/.aws/credentials contains many profiles
+
+## 4.20.0 2026-11-19
+
+- **Feature** CDK: start the CDK Language Server (`cdk lsp`) from your installed CDK CLI, linking construct source, synthesized template, and policy violations
+
+## 4.19.0 2026-11-04
+
+- **Bug Fix** Prevent workspace-level settings from overriding developer settings such as service endpoints, which could send credentials to an attacker-controlled host when trusting a specially crafted VSCode workspace
+
+## 4.18.0 2026-10-29
+
+- **Bug Fix** Shared credentials file (`~/.aws/credentials`) and SageMaker connection files created with insecure file permissions
+
 ## 4.17.0 2026-10-05
 
 - **Bug Fix** CloudFormation: HTML-encode stack data and add a Content-Security-Policy in views to prevent cross-site scripting

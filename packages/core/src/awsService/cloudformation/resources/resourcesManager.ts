@@ -408,7 +408,9 @@ export class ResourcesManager {
                 `${action.charAt(0).toUpperCase() + action.slice(1)} ${successCount} resource(s), ${failureCount} failed${reasonsSuffix}`
             )
         } else if (failureCount > 0) {
-            showErrorMessage(`Failed to ${action.replace('ed', '')} ${failureCount} resource(s)${reasonsSuffix}`)
+            showErrorMessage(
+                `Failed to ${purpose === ResourceStatePurpose.Import ? 'import' : 'clone'} ${failureCount} resource(s)${reasonsSuffix}`
+            )
         } else {
             void window.showInformationMessage(`No resources were ${action}`)
         }

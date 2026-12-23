@@ -10,6 +10,7 @@ import { deeplinkConnect } from '../awsService/sagemaker/commands'
 import { telemetry } from '../shared/telemetry/telemetry'
 import { getLogger } from '../shared/logger/logger'
 import { recordDeeplinkConnectTelemetry } from './shared/telemetry'
+import { validateSpaceConnectParams } from '../awsService/sagemaker/deeplinkValidation'
 
 const amzHeaders = [
     'X-Amz-Security-Token',
@@ -104,7 +105,7 @@ export function register(ctx: ExtContext) {
  *
  * @param query URI query parameters
  * @returns Parsed parameters object
- * @throws Error if required parameters are missing
+ * @throws Error if required parameters are missing or malformed
  */
 export function parseConnectParams(query: SearchParams) {
     // Extract session from ws_url as fallback. When the deep link URL contains sigv4 params
@@ -141,5 +142,7 @@ export function parseConnectParams(query: SearchParams) {
     )
 
     const amzHeaderParams = query.getFromKeys(...amzHeaders)
-    return { ...requiredParams, ...optionalParams, ...amzHeaderParams }
+    const params = { ...requiredParams, ...optionalParams, ...amzHeaderParams }
+    validateSpaceConnectParams(params, { reconnectBaseUrl: params.reconnect_base_url, smus: true })
+    return params
 }

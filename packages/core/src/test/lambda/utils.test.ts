@@ -78,6 +78,16 @@ describe('lambda utils', function () {
             const expected = path.join(tempDirPath, 'lambda', 'us-east-1', 'test-function')
             assert.strictEqual(result, expected)
         })
+
+        it('rejects locations outside the Lambda temp folder', function () {
+            for (const [name, region] of [
+                ['../../evil', 'us-east-1'],
+                ['x', '../..'],
+                ['', ''],
+            ]) {
+                assert.throws(() => getTempLocation(name, region), /Invalid Lambda function location/)
+            }
+        })
     })
 
     describe('getTempRegionLocation', function () {

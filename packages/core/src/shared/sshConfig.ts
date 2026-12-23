@@ -209,10 +209,12 @@ Host ${this.configHostName}
     }
 
     private getSageMakerSSHConfig(proxyCommand: string): string {
+        // "ForwardAgent no": SageMaker/HyperPod connections can be started from a deeplink, so the remote end must not
+        // be able to use the local SSH agent as a signing oracle.
         return `
 # Created by AWS Toolkit for VSCode. https://github.com/aws/aws-toolkit-vscode
 Host ${this.configHostName}
-    ForwardAgent yes
+    ForwardAgent no
     AddKeysToAgent yes
     StrictHostKeyChecking accept-new
     ProxyCommand ${proxyCommand}

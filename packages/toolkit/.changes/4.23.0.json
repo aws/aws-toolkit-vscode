@@ -1,0 +1,14 @@
+{
+	"date": "2026-12-18",
+	"version": "4.23.0",
+	"entries": [
+		{
+			"type": "Bug Fix",
+			"description": "CloudFormation: The error shown when cloning resources fails said \"clon\" instead of \"clone\""
+		},
+		{
+			"type": "Bug Fix",
+			"description": "CloudFormation: cfn-lint and cfn-guard path settings can no longer be set from workspace settings"
+		}
+	]
+}

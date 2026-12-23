@@ -264,6 +264,26 @@ describe('SageMaker Model', () => {
             assert.ok(persistStub.notCalled, 'must not clobber the pending entry when there is no session')
         })
 
+        it('rejects a hostname with shell metacharacters before persisting or touching SSH', async function () {
+            const { prepareDevEnvConnection } = require('../../../awsService/sagemaker/model')
+            for (const payload of ['"&calc.exe&"', '|calc', '%COMSPEC%', '^calc', '>out', '<in']) {
+                await assert.rejects(
+                    prepareDevEnvConnection({
+                        spaceArn: `${spaceArn}${payload}`,
+                        ctx,
+                        connectionType: 'sm_dl',
+                        domain: 'd-abc123',
+                        session: 'session-id',
+                        wsUrl: 'wss://example.com',
+                        token: 'token',
+                    }),
+                    (e: any) => e.code === 'InvalidSshHostname',
+                    `should reject ${JSON.stringify(payload)}`
+                )
+            }
+            assert.ok(persistStub.notCalled)
+        })
+
         it('does not persist when the session is an empty string', async function () {
             await runIgnoringDownstream({
                 spaceArn,
@@ -522,9 +542,15 @@ describe('isValidSshHostname', function () {
         assert.strictEqual(isValidSshHostname('workspace_ns_cluster_useast1_123456789012'), true)
     })
 
-    it('rejects hostname containing hyphens', function () {
-        // The regex [a-z0-9.-_] treats .-_ as a range (ASCII 46-95) which excludes hyphen (ASCII 45)
-        assert.strictEqual(isValidSshHostname('workspace_ns_cluster_us-east-1_123456789012'), false)
+    it('accepts hostname containing hyphens', function () {
+        assert.strictEqual(isValidSshHostname('workspace_ns_cluster_us-east-1_123456789012'), true)
+    })
+
+    it('rejects shell metacharacters', function () {
+        // Regression: the regex used to contain `.-_`, a range (ASCII 46-95) that allowed `<`, `>`, `^`, `\` etc.
+        for (const c of ['<', '>', '^', '\\', '/', ':', ';', '=', '?', '@', '[', ']', '&', '|', '"', '%', ' ']) {
+            assert.strictEqual(isValidSshHostname(`ws${c}calc`), false, `should reject ${JSON.stringify(c)}`)
+        }
     })
 
     it('rejects hostname starting with a hyphen', function () {
@@ -582,10 +608,13 @@ describe('createValidSshSession', function () {
         assert.strictEqual(isValidSshHostname(result), true)
     })
 
-    it('always falls through to createValidSshSession for hyphenated regions', function () {
-        // isValidSshHostname rejects hyphens, so the proposed session with a region like us-east-1
-        // always fails validation, causing createValidSshSession to be used
+    it('accepts the proposed session for hyphenated regions', function () {
         const proposed = 'myworkspace_mynamespace_mycluster_us-east-1_123456789012'
-        assert.strictEqual(isValidSshHostname(proposed), false)
+        assert.strictEqual(isValidSshHostname(proposed), true)
+        // createValidSshSession produces the same value, so behavior is unchanged for this input.
+        assert.strictEqual(
+            createValidSshSession('myworkspace', 'mynamespace', 'mycluster', 'us-east-1', '123456789012'),
+            proposed
+        )
     })
 })

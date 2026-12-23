@@ -2,7 +2,7 @@
     "name": "aws-toolkit-vscode",
     "displayName": "AWS Toolkit",
     "description": "Including CodeCatalyst, Infrastructure Composer, and support for Lambda, S3, CloudWatch Logs, CloudFormation, and many other services.",
-    "version": "4.18.0-SNAPSHOT",
+    "version": "4.24.0-SNAPSHOT",
     "extensionKind": [
         "workspace"
     ],
@@ -122,6 +122,23 @@
                     "scope": "machine",
                     "default": "",
                     "markdownDescription": "%AWS.configuration.description.samcli.location%"
+                },
+                "aws.cdk.lsp.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "markdownDescription": "%AWS.configuration.description.cdk.lsp.enabled%"
+                },
+                "aws.cdk.cliPath": {
+                    "type": "string",
+                    "scope": "machine",
+                    "default": "",
+                    "markdownDescription": "%AWS.configuration.description.cdk.cliPath%"
+                },
+                "aws.cdk.appDir": {
+                    "type": "string",
+                    "scope": "window",
+                    "default": "",
+                    "markdownDescription": "%AWS.configuration.description.cdk.appDir%"
                 },
                 "aws.samcli.lambdaTimeout": {
                     "type": "number",
@@ -347,11 +364,13 @@
                 },
                 "aws.cloudformation.diagnostics.cfnLint.path": {
                     "type": "string",
+                    "scope": "machine",
                     "default": "",
                     "description": "Path to locally installed cfn-lint executable. If empty, uses bundled version."
                 },
                 "aws.cloudformation.diagnostics.cfnLint.customization": {
                     "type": "object",
+                    "scope": "machine",
                     "default": {
                         "includeChecks": [
                             "I"
@@ -499,6 +518,7 @@
                 },
                 "aws.cloudformation.diagnostics.cfnGuard.rulesFile": {
                     "type": "string",
+                    "scope": "machine",
                     "default": "",
                     "description": "Path to custom cfn-guard rules file. If empty, uses default rule packs."
                 },

@@ -504,7 +504,7 @@ describe('SageMaker Commands', () => {
                 const session = {
                     sessionId: 'stub-session',
                     token: 'stub-token',
-                    url: 'wss://stub-session.example.test',
+                    url: 'wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/stub-session',
                 }
                 let connectionStatus = 'pending'
                 let studioRedirect: { status: 302; headers: { location: string } } | undefined
