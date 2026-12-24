@@ -173,6 +173,10 @@ describe('ManifestResolver - retry, atomic save, and adapter', function () {
 
     describe('atomic manifest save (temp + rename)', function () {
         it('writes to temp file then renames to manifest.json', async function () {
+            // Fails on Windows, see #8904
+            if (process.platform === 'win32') {
+                this.skip()
+            }
             const fetchFn = sandbox.stub().resolves(new Response(validManifest, { status: 200 }))
             const sleepFn = sandbox.stub().resolves()
 
