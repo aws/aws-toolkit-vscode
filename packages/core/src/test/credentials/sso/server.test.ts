@@ -4,6 +4,7 @@
  */
 
 import assert from 'assert'
+import * as http from 'http'
 import {
     AuthError,
     AuthSSOServer,
@@ -134,23 +135,29 @@ describe('AuthSSOServer', function () {
         assert.ok(isUserCancelledError(err.inner), 'CancellationError not thrown.')
     })
 
-    it('rejects path traversal in resource requests', async function () {
+    /** Sends `rawPath` unchanged, unlike `fetch`, which resolves `..` segments first. */
+    function getRawPath(rawPath: string): Promise<number | undefined> {
         const address = server.getAddress()
         assert.ok(address instanceof Object)
-        const baseUrl = `http://127.0.0.1:${address.port}`
+        return new Promise((resolve, reject) => {
+            http.get({ host: '127.0.0.1', port: address.port, path: rawPath }, (res) => {
+                res.resume()
+                resolve(res.statusCode)
+            }).on('error', reject)
+        })
+    }
 
-        const response = await request.fetch('GET', `${baseUrl}/resources/../../etc/passwd`).response
-        assert.strictEqual(response.status, 403)
-    })
+    for (const rawPath of ['/resources/../../etc/passwd', '/resources/%2e%2e/%2e%2e/etc/passwd']) {
+        it(`does not serve files outside the extension for resource request ${rawPath}`, async function () {
+            assert.strictEqual(await getRawPath(rawPath), 404)
+        })
+    }
 
-    it('rejects path traversal in default resource requests', async function () {
-        const address = server.getAddress()
-        assert.ok(address instanceof Object)
-        const baseUrl = `http://127.0.0.1:${address.port}`
-
-        const response = await request.fetch('GET', `${baseUrl}/../../etc/passwd`).response
-        assert.strictEqual(response.status, 403)
-    })
+    for (const rawPath of ['/../../etc/passwd', '/%2e%2e/%2e%2e/etc/passwd']) {
+        it(`does not serve files outside the extension for default resource request ${rawPath}`, async function () {
+            assert.strictEqual(await getRawPath(rawPath), 404)
+        })
+    }
 
     it('initializes and closes instances', async function () {
         const newServer = AuthSSOServer.init('1234')
