@@ -16,6 +16,7 @@ import {
     toExecutable,
     watchRestartTriggers,
 } from '../../../../awsService/cdk/lsp/client'
+import fs from '../../../../shared/fs/fs'
 import { assertTelemetry, TestFolder } from '../../../testUtil'
 import { getTestWindow } from '../../../shared/vscode/window'
 
@@ -150,16 +151,22 @@ describe('CdkLanguageServer', function () {
     })
 
     it('resolves a relative aws.cdk.appDir against the first workspace folder', async function () {
-        // Fails on Windows, see #8904
-        if (process.platform === 'win32') {
-            this.skip()
-        }
         const workspaceRoot = vscode.workspace.workspaceFolders![0].uri.fsPath
-        settings.appDir = path.relative(workspaceRoot, appDir)
+        // A relative path only exists between directories on the same drive, so the app lives in the workspace.
+        const workspaceAppDir = path.join(workspaceRoot, 'cdk-relative-app')
+        await fs.mkdir(workspaceAppDir)
+        try {
+            settings.appDir = path.relative(workspaceRoot, workspaceAppDir)
+            settings.cliPath = root.pathFrom(
+                path.join('node_modules', '.bin', process.platform === 'win32' ? 'cdk.cmd' : 'cdk')
+            )
 
-        await server.restart()
+            await server.restart()
 
-        assert.strictEqual(clients[0].executable.options?.cwd, path.join(workspaceRoot, settings.appDir))
+            assert.strictEqual(clients[0].executable.options?.cwd, path.join(workspaceRoot, settings.appDir))
+        } finally {
+            await fs.delete(workspaceAppDir, { recursive: true })
+        }
     })
 
     it('reports an aws.cdk.appDir that does not exist', async function () {
