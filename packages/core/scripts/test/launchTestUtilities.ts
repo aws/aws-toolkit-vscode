@@ -21,6 +21,18 @@ const minimum = 'minimum'
 
 const disableWorkspaceTrust = '--disable-workspace-trust'
 
+/**
+ * Extensions that `ms-python.python` installs alongside itself. Python document symbols (used by the SAM CodeLens)
+ * come from Pylance and the `python` debugger from debugpy, so they must stay enabled with it.
+ */
+const pythonCompanionExtensions = ['ms-python.vscode-pylance', 'ms-python.debugpy', 'ms-python.vscode-python-envs']
+
+/**
+ * `redhat.java` 1.56.0 and later call `diagnostics_channel.tracingChannel`, which the Node.js bundled with the
+ * minimum supported VS Code does not have, so the extension fails to activate there.
+ */
+const javaExtensionVersionForMinimum = '1.55.0'
+
 const suiteNames = ['integration', 'e2e', 'unit', 'web'] as const
 export type SuiteName = (typeof suiteNames)[number]
 
@@ -83,6 +95,7 @@ async function getVSCodeCliArgs(params: {
         disableExtensionsArgs = await getCliArgsToDisableExtensions(params.vsCodeExecutablePath, {
             except: [
                 VSCODE_EXTENSION_ID_CONSTANTS.python,
+                ...pythonCompanionExtensions,
                 VSCODE_EXTENSION_ID_CONSTANTS.yaml,
                 VSCODE_EXTENSION_ID_CONSTANTS.jupyter,
                 VSCODE_EXTENSION_ID_CONSTANTS.go,
@@ -166,7 +179,11 @@ async function setupVSCodeTestInstance(suite: SuiteName): Promise<string> {
         await installVSCodeExtension(vsCodeExecutablePath, VSCODE_EXTENSION_ID_CONSTANTS.python)
         await installVSCodeExtension(vsCodeExecutablePath, VSCODE_EXTENSION_ID_CONSTANTS.yaml)
         await installVSCodeExtension(vsCodeExecutablePath, VSCODE_EXTENSION_ID_CONSTANTS.go)
-        await installVSCodeExtension(vsCodeExecutablePath, VSCODE_EXTENSION_ID_CONSTANTS.java)
+        const javaExtension =
+            process.env[envvarVscodeTestVersion] === minimum
+                ? `${VSCODE_EXTENSION_ID_CONSTANTS.java}@${javaExtensionVersionForMinimum}`
+                : VSCODE_EXTENSION_ID_CONSTANTS.java
+        await installVSCodeExtension(vsCodeExecutablePath, javaExtension)
         await installVSCodeExtension(vsCodeExecutablePath, VSCODE_EXTENSION_ID_CONSTANTS.javadebug)
     }
 

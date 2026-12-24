@@ -143,7 +143,7 @@ const scenarios: TestScenario[] = [
     generateScenario('dotnet', '6', { baseImage: 'amazon/dotnet6-base' }, true),
     generateScenario(
         'java',
-        '.al2',
+        '8.al2',
         { baseImage: 'amazon/java8.al2-base', sourceTag: 'Maven', dependencyManager: 'maven' },
         true
     ),
