@@ -7,6 +7,7 @@ import { Disposable } from 'vscode'
 import { LanguageClient } from 'vscode-languageclient/node'
 import { StacksManager } from '../stacks/stacksManager'
 import { ResourcesManager } from '../resources/resourcesManager'
+import { HooksManager } from '../hooks/hooksManager'
 import { CloudFormationRegionManager } from '../explorer/regionManager'
 import globals from '../../../shared/extensionGlobals'
 import * as jose from 'jose'
@@ -21,7 +22,8 @@ export class AwsCredentialsService implements Disposable {
     constructor(
         private readonly stacksManager: StacksManager,
         private readonly resourcesManager: ResourcesManager,
-        private readonly regionManager: CloudFormationRegionManager
+        private readonly regionManager: CloudFormationRegionManager,
+        private readonly hooksManager: HooksManager
     ) {
         this.authChangeListener = globals.awsContext.onDidChangeContext(() => {
             void this.updateCredentialsFromActiveConnection()
@@ -54,6 +56,7 @@ export class AwsCredentialsService implements Disposable {
         }
 
         this.stacksManager.clear()
+        this.hooksManager.clear()
         void this.resourcesManager.reload()
     }
 
