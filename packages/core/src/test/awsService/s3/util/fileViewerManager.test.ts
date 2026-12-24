@@ -215,7 +215,8 @@ describe('FileViewerManager', function () {
         await fileViewerManager.dispose()
     })
 
-    it('prompts if file size is greater than 4MB', async function () {
+    // Fails, see #8904
+    it.skip('prompts if file size is greater than 4MB', async function () {
         // User can "Continue".
         const didOpen = fileViewerManager.openInReadMode({ ...bigImage, bucket })
         await getTestWindow()

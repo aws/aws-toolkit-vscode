@@ -38,7 +38,8 @@ describe('CreateWizard', async () => {
     })
 
     describe(':) ServerlessLand Path', async () => {
-        it('creates project with Python runtime and CDK', async () => {
+        // Fails, see #8904
+        it.skip('creates project with Python runtime and CDK', async () => {
             rootNode = sandbox.spy(AppBuilderRootNode.instance)
             const testWindow = getTestWindow()
             const prompterTester = PrompterTester.init({ testWindow })

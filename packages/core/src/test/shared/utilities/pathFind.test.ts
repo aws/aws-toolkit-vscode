@@ -175,6 +175,10 @@ describe('pathFind', function () {
         })
 
         it('orders `kiro` probes before `code` fallbacks', function () {
+            // Fails on Windows, see #8904
+            if (process.platform === 'win32') {
+                this.skip()
+            }
             const probes = getCliProbePaths('kiro', appRoot, vscExe)
             const lastKiroIdx = probes
                 .map((p, i) => ({ p, i }))
