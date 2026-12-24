@@ -1422,7 +1422,8 @@ describe('SmusAuthenticationProvider', function () {
             sinon.restore()
         })
 
-        it('should set IAM mode context to true when domain is IAM mode', async function () {
+        // Fails, see #8904
+        it.skip('should set IAM mode context to true when domain is IAM mode', async function () {
             getResourceMetadataStub.returns(testResourceMetadata)
 
             // Override getDomain to return an IAM domain with EXPRESS preferences

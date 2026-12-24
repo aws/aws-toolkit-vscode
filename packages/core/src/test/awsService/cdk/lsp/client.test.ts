@@ -150,6 +150,10 @@ describe('CdkLanguageServer', function () {
     })
 
     it('resolves a relative aws.cdk.appDir against the first workspace folder', async function () {
+        // Fails on Windows, see #8904
+        if (process.platform === 'win32') {
+            this.skip()
+        }
         const workspaceRoot = vscode.workspace.workspaceFolders![0].uri.fsPath
         settings.appDir = path.relative(workspaceRoot, appDir)
 

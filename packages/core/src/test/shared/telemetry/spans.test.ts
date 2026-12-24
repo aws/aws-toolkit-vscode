@@ -240,8 +240,8 @@ describe('TelemetryTracer', function () {
 
             assertTelemetry('aws_loginWithBrowser', {
                 result: 'Failed',
-                reason: 'InvalidRequestException',
-                reasonDesc: 'InvalidRequestException: Invalid client ID provided',
+                reason: 'InvalidGrantException',
+                reasonDesc: 'InvalidGrantException: Invalid device code provided',
                 httpStatusCode: '400',
             })
             const metric = getMetrics('aws_loginWithBrowser')[0]

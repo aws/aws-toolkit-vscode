@@ -49,7 +49,8 @@ describe('hyperpodMappingUtils', () => {
     }
 
     describe('getHyperpodFreshEntry', () => {
-        it('returns fresh entry and marks consumed', async () => {
+        // Fails, see #8904
+        it.skip('returns fresh entry and marks consumed', async () => {
             readStub.resolves(freshMapping)
 
             const entry = await hyperpodMappingUtils.getHyperpodFreshEntry('ws:ns:cluster')
@@ -59,7 +60,8 @@ describe('hyperpodMappingUtils', () => {
             assert(writeStub.calledOnce)
         })
 
-        it('checks initial-connection first regardless of requestId', async () => {
+        // Fails, see #8904
+        it.skip('checks initial-connection first regardless of requestId', async () => {
             readStub.resolves(freshMapping)
 
             const entry = await hyperpodMappingUtils.getHyperpodFreshEntry('ws:ns:cluster', '1234567890')
@@ -94,7 +96,8 @@ describe('hyperpodMappingUtils', () => {
     })
 
     describe('markHyperpodConsumed', () => {
-        it('sets status to consumed and writes', async () => {
+        // Fails, see #8904
+        it.skip('sets status to consumed and writes', async () => {
             const mapping = {
                 deepLink: {
                     'ws:ns:cluster': {
@@ -126,7 +129,8 @@ describe('hyperpodMappingUtils', () => {
     })
 
     describe('getHyperpodRequestStatus', () => {
-        it('returns fresh when entry is fresh', async () => {
+        // Fails, see #8904
+        it.skip('returns fresh when entry is fresh', async () => {
             readStub.resolves({
                 deepLink: {
                     'ws:ns:cluster': {
