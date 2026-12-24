@@ -8,12 +8,15 @@ import globals from '../../shared/extensionGlobals'
 import * as nls from 'vscode-nls'
 const localize = nls.loadMessageBundle()
 
+import { asEnvironmentVariables } from '../../auth/credentials/utils'
+import { fromString } from '../../auth/providers/credentials'
+import { defaultDnsSuffix } from '../../shared/regions/regionProvider'
 import { EcsClient } from '../../shared/clients/ecsClient'
 import { IamClient } from '../../shared/clients/iam'
 import { ToolkitError } from '../../shared/errors'
 import { isCloud9 } from '../../shared/extensionUtilities'
 import { getOrInstallCli } from '../../shared/utilities/cliUtils'
-import { Session, TaskDefinition } from '@aws-sdk/client-ecs'
+import { ExecuteCommandResponse, TaskDefinition } from '@aws-sdk/client-ecs'
 import { getLogger } from '../../shared/logger/logger'
 import { SSMClient, TerminateSessionCommand } from '@aws-sdk/client-ssm'
 import { fromExtensionManifest } from '../../shared/settings'
@@ -68,17 +71,12 @@ export async function checkPermissionsForSsm(
     }
 }
 
-export async function prepareCommand(
-    client: EcsClient,
-    command: string,
-    taskRoleArn: string,
-    task: EcsTaskIdentifer
-): Promise<{ path: string; args: string[]; dispose: () => void }> {
+export async function prepareCommand(client: EcsClient, command: string, taskRoleArn: string, task: EcsTaskIdentifer) {
     const ssmPlugin = await getOrInstallCli('session-manager-plugin', !isCloud9())
 
-    let session: Session
+    let response: ExecuteCommandResponse
     try {
-        session = (await client.executeCommand({ ...task, command })).session!
+        response = await client.executeCommand({ ...task, command })
     } catch (execErr) {
         await checkPermissionsForSsm(new IamClient(globals.regionProvider.defaultRegionId), {
             taskRoleArn: taskRoleArn,
@@ -89,7 +87,55 @@ export async function prepareCommand(
         throw execErr
     }
 
-    const args = [JSON.stringify(session), client.regionCode, 'StartSession']
+    const session = response.session!
+    const clusterName = (response.clusterArn ?? task.cluster).split('/').pop()
+    const taskId = (response.taskArn ?? task.task).split('/').pop()
+    // describeTasks owns the container runtime id. A miss or failure still starts
+    // the session; the plugin target then omits the runtime id.
+    let runtimeId: string | undefined
+    try {
+        const described = await client.describeTasks(task.cluster, [task.task])
+        for (const describedTask of described) {
+            const containerRuntimeId = describedTask.containers?.find(
+                (container) => container.name === task.container
+            )?.runtimeId
+            if (containerRuntimeId) {
+                runtimeId = containerRuntimeId
+                break
+            }
+        }
+    } catch (err) {
+        getLogger().warn(`ecs: failed to describe task "${task.task}" for runtime ID: %s`, err)
+    }
+    const target = runtimeId ? `ecs:${clusterName}_${taskId}_${runtimeId}` : `ecs:${clusterName}_${taskId}`
+    const endpointUrl = globals.awsContext.getCredentialEndpointUrl()
+    const endpoint =
+        endpointUrl ??
+        `https://ecs.${client.regionCode}.${globals.regionProvider.getDnsSuffixForRegion(client.regionCode) ?? defaultDnsSuffix}`
+    const creds = await globals.awsContext.getCredentials()
+    let env: Record<string, string | null | undefined> | undefined
+    let profile = ''
+    if (creds) {
+        env = {
+            ...asEnvironmentVariables(creds, endpointUrl),
+            AWS_PROFILE: null,
+            AWS_SESSION_TOKEN: creds.sessionToken ?? null,
+            AWS_SECURITY_TOKEN: creds.sessionToken ?? null,
+        }
+    } else {
+        const id = globals.awsContext.getCredentialProfileName()
+        if (id?.startsWith('profile:')) {
+            profile = fromString(id).credentialTypeId
+        }
+    }
+    const args = [
+        JSON.stringify(session),
+        client.regionCode,
+        'StartSession',
+        profile,
+        JSON.stringify({ Target: target }),
+        endpoint,
+    ]
 
     async function terminateSession() {
         const sessionId = session.sessionId!
@@ -102,7 +148,7 @@ export async function prepareCommand(
         })
     }
 
-    return { path: ssmPlugin, args, dispose: () => void terminateSession() }
+    return { path: ssmPlugin, args, env, dispose: () => void terminateSession() }
 }
 
 export class EcsSettings extends fromExtensionManifest('aws.ecs', { openTerminalCommand: String }) {}

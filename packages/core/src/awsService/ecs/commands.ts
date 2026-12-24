@@ -96,7 +96,7 @@ export const runCommandInContainer = Commands.declare('aws.ecs.runCommandInConta
         void showMessageWithCancel('Running command...', timeout)
 
         try {
-            const { path, args, dispose } = await container.prepareCommandForTask(command, task)
+            const { path, args, env, dispose } = await container.prepareCommandForTask(command, task)
             showOutputMessage(
                 `${formatDateTimestamp(false)}:  Container: "${
                     container.description.name
@@ -104,7 +104,22 @@ export const runCommandInContainer = Commands.declare('aws.ecs.runCommandInConta
                 globals.outputChannel
             )
 
-            const proc = new ChildProcess(path, args, { logging: 'noparams' })
+            const childEnv = { ...process.env }
+            for (const [key, value] of Object.entries(env ?? {})) {
+                if (process.platform === 'win32') {
+                    for (const inheritedKey of Object.keys(childEnv)) {
+                        if (inheritedKey.toUpperCase() === key.toUpperCase()) {
+                            delete childEnv[inheritedKey]
+                        }
+                    }
+                }
+                if (value == null) {
+                    delete childEnv[key]
+                } else {
+                    childEnv[key] = value
+                }
+            }
+            const proc = new ChildProcess(path, args, { logging: 'noparams', spawnOptions: { env: childEnv } })
             await proc
                 .run({
                     timeout,
@@ -147,6 +162,7 @@ export const openTaskInTerminal = Commands.declare('aws.ecs.openTaskInTerminal',
             name: `${container.description.name}/${task}`,
             shellPath: session.path,
             shellArgs: session.args,
+            env: session.env,
         }
 
         await openRemoteTerminal(terminalOptions, session.dispose).catch((err) => {
