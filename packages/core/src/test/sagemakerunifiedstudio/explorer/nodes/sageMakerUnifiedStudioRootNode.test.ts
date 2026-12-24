@@ -245,6 +245,7 @@ describe('SelectSMUSProject', function () {
     let executeCommandStub: sinon.SinonStub
     let getContextStub: sinon.SinonStub
     let createDZClientStub: sinon.SinonStub
+    let setActiveProjectIdStub: sinon.SinonStub
 
     const testDomainId = 'test-domain-123'
     const mockProject: DataZoneProject = {
@@ -284,7 +285,9 @@ describe('SelectSMUSProject', function () {
         sinon.replace(utils, 'createDZClientBaseOnDomainMode', createDZClientStub)
 
         // Stub SmusAuthenticationProvider
+        setActiveProjectIdStub = sinon.stub()
         sinon.stub(SmusAuthenticationProvider, 'fromContext').returns({
+            setActiveProjectId: setActiveProjectIdStub,
             isConnected: sinon.stub().returns(true),
             isConnectionValid: sinon.stub().returns(true),
             activeConnection: { domainId: testDomainId, ssoRegion: 'us-west-2' },
@@ -320,8 +323,7 @@ describe('SelectSMUSProject', function () {
         sinon.restore()
     })
 
-    // Fails, see #8904
-    it.skip('fetches all projects and sets the project for first time', async function () {
+    it('fetches all projects and sets the project for first time', async function () {
         mockDataZoneClient.fetchAllProjects.resolves([mockProject, mockProject2])
 
         const result = await selectSMUSProject(mockProjectNode as any)
@@ -331,6 +333,7 @@ describe('SelectSMUSProject', function () {
         assert.ok(mockDataZoneClient.fetchAllProjects.calledWith())
         assert.ok(createQuickPickStub.calledOnce)
         assert.ok(mockProjectNode.setProject.calledOnce)
+        assert.ok(setActiveProjectIdStub.calledOnceWithExactly(mockProject.id))
         assert.ok(executeCommandStub.calledWith('aws.smus.rootView.refresh'))
         assertTelemetry('smus_accessProject', {
             result: 'Succeeded',
@@ -373,8 +376,7 @@ describe('SelectSMUSProject', function () {
         })
     })
 
-    // Fails, see #8904
-    it.skip('fetches all projects and switches the current project', async function () {
+    it('fetches all projects and switches the current project', async function () {
         mockProjectNode = {
             setProject: sinon.stub(),
             getProject: sinon.stub().returns(mockProject),
@@ -396,6 +398,7 @@ describe('SelectSMUSProject', function () {
         assert.ok(mockDataZoneClient.fetchAllProjects.calledWith())
         assert.ok(createQuickPickStub.calledOnce)
         assert.ok(mockProjectNode.setProject.calledOnce)
+        assert.ok(setActiveProjectIdStub.calledOnceWithExactly(mockProject2.id))
         assert.ok(executeCommandStub.calledWith('aws.smus.rootView.refresh'))
         assertTelemetry('smus_accessProject', {
             result: 'Succeeded',
@@ -575,6 +578,7 @@ describe('selectSMUSProject - Express Mode', function () {
     let getContextStub: sinon.SinonStub
     let getInstanceStub: sinon.SinonStub
     let createDZClientStub: sinon.SinonStub
+    let setActiveProjectIdStub: sinon.SinonStub
 
     const testDomainId = 'test-domain-123'
     const testUserProfileId = 'user-profile-123'
@@ -625,7 +629,9 @@ describe('selectSMUSProject - Express Mode', function () {
             }),
         }
 
+        setActiveProjectIdStub = sinon.stub()
         const mockAuthProvider = {
+            setActiveProjectId: setActiveProjectIdStub,
             activeConnection: {
                 type: 'iam' as const,
                 profileName: 'test-profile',
@@ -677,8 +683,7 @@ describe('selectSMUSProject - Express Mode', function () {
         sinon.restore()
     })
 
-    // Fails, see #8904
-    it.skip('filters projects to show only user-created projects in IAM mode', async function () {
+    it('filters projects to show only user-created projects in IAM mode', async function () {
         // In IAM role session mode, fetchAllProjects is called twice:
         // once for user profile and once for group profile
         mockDataZoneClient.fetchAllProjects
@@ -698,6 +703,7 @@ describe('selectSMUSProject - Express Mode', function () {
         // Verify the project was selected and set
         assert.strictEqual(result, userProject)
         assert.ok(mockProjectNode.setProject.calledOnce)
+        assert.ok(setActiveProjectIdStub.calledOnceWithExactly(userProject.id))
         assert.ok(executeCommandStub.calledWith('aws.smus.rootView.refresh'))
     })
 
