@@ -517,16 +517,16 @@ describe('getSshPrefix', function () {
         assert.strictEqual(getSshPrefix('sm_dl'), 'smc_')
     })
 
-    // Fails, see #8904
-    it.skip('returns smhp_ for hyperpod connection on vscode', function () {
+    it('returns smhp_ for hyperpod connection on vscode', function () {
         sandbox.stub(vscode.env, 'appName').value('Visual Studio Code')
-        assert.strictEqual(getSshPrefix('sm_hp'), 'smhp_')
+        assert.strictEqual(getSshPrefix('smhp_lc'), 'smhp_')
+        assert.strictEqual(getSshPrefix('smhp_dl'), 'smhp_')
     })
 
-    // Fails, see #8904
-    it.skip('returns smhpc_ for hyperpod connection on cursor', function () {
+    it('returns smhpc_ for hyperpod connection on cursor', function () {
         sandbox.stub(vscode.env, 'appName').value('Cursor')
-        assert.strictEqual(getSshPrefix('sm_hp'), 'smhpc_')
+        assert.strictEqual(getSshPrefix('smhp_lc'), 'smhpc_')
+        assert.strictEqual(getSshPrefix('smhp_dl'), 'smhpc_')
     })
 
     it('returns sm_ for unknown IDE type', function () {
