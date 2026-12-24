@@ -37,6 +37,7 @@ import {
     SsoConnection,
 } from '../../auth/connection'
 import { hasKey } from '../../shared/utilities/tsUtils'
+import { DevEnvClient } from '../../shared/clients/devenvClient'
 
 let spaceName: CodeCatalystOrg['name']
 let projectName: CodeCatalystProject['name']
@@ -162,6 +163,8 @@ describe('Test how this codebase uses the CodeCatalyst API', function () {
                     assert.ok(result?.isErr(), 'Expected an error to be returned')
                 } finally {
                     process.env = oldEnv
+                    // The client created while the variables above were set polls the Dev Environment endpoint
+                    DevEnvClient.instance.dispose()
                 }
             })
         })
