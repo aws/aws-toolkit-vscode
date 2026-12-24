@@ -384,67 +384,85 @@ function stopApi(samStartApiProc: ChildProcess, config: vscode.DebugConfiguratio
     }
 }
 
+/** HTTP status codes from the local API that mean "not ready yet", so the request is sent again. */
+const localApiRetryStatusCodes = new Set([408, 413, 429, 500, 502, 503, 504, 521, 522, 524])
+
 /**
  * Sends an HTTP request to the local API webserver, which invokes the backing
  * Lambda, which will then enter debugging.
+ *
+ * The webserver starts in parallel, so connection errors and "not ready" responses are retried until `timeout`
+ * completes. A request still in flight is cancelled when `timeout` completes.
  */
-async function requestLocalApi(
+export async function requestLocalApi(
     timeout: Timeout,
     api: APIGatewayProperties,
     apiPort: number,
-    payload: any
+    payload: any,
+    retryDelay = 200
 ): Promise<void> {
     const retryLimit = 10 // Number of attempts before showing a 'cancel' notification
-    const retryDelay = 200
     const reqMethod = api?.httpMethod || 'GET'
     const qs = (api?.querystring?.startsWith('?') ? '' : '?') + (api?.querystring ?? '')
     const uri = `http://127.0.0.1:${apiPort}${api?.path}${qs}`
-
-    let notificationShown = false
 
     const reqOpts: OptionsOfTextResponseBody = {
         json: payload,
         timeout: { socket: 1000 },
         headers: api?.headers,
         method: reqMethod,
-        retry: {
-            // note: `calculateDelay` overrides the default function, so any functionality normally specified in the
-            // retry options needs to be implemented yourself
-            calculateDelay: (obj) => {
-                if (obj.error.response !== undefined) {
-                    getLogger().debug('Local API response: %s : %O', uri, obj.error.response.statusMessage)
-                }
-                if (obj.error.code === 'ETIMEDOUT' || obj.error.response?.statusCode === 403 || timeout.completed) {
-                    return 0
-                } else if (!notificationShown && obj.attemptCount >= retryLimit) {
-                    notificationShown = true
-                    getLogger().debug('Local API: showing cancel notification')
-                    void showMessageWithCancel('Waiting for local API to start...', timeout)
-                }
-
-                getLogger().debug(`Local API: retry (${obj.attemptCount}): ${uri}: ${obj.error.message}`)
-                return retryDelay
-            },
-        },
+        retry: { limit: 0 },
         // TODO: api?.stageVariables,
     }
 
-    getLogger().info(localize('AWS.sam.localApi.request', 'Sending request to local API: {0}', uri))
-
-    await got(uri, reqOpts).catch((err: RequestError) => {
-        if (err.code === 'ETIMEDOUT') {
-            // HACK: request timeout (as opposed to ECONNREFUSED)
-            // is a hint that debugger is attached, so we can stop requesting now.
-            getLogger().info('Local API is alive: %s', uri)
-            return
-        }
+    const fail = (err: RequestError) => {
         const msg =
             err.response?.statusCode === 403
                 ? `Local API failed to respond to path: ${api?.path}`
                 : `Local API failed to respond (${err.code}) at path: ${api?.path}, error: ${err.message}`
+        return ToolkitError.chain(err, msg)
+    }
 
-        throw ToolkitError.chain(err, msg)
-    })
+    getLogger().info(localize('AWS.sam.localApi.request', 'Sending request to local API: {0}', uri))
+
+    for (let attempt = 1; ; attempt++) {
+        if (timeout.completed) {
+            throw new ToolkitError(`Local API request cancelled at path: ${api?.path}`, { cancelled: true })
+        }
+
+        const request = got(uri, reqOpts)
+        const cancelOnCompletion = timeout.onCompletion(() => request.cancel())
+        try {
+            await request
+            return
+        } catch (e) {
+            const err = e as RequestError
+            if (err.code === 'ETIMEDOUT') {
+                // HACK: request timeout (as opposed to ECONNREFUSED)
+                // is a hint that debugger is attached, so we can stop requesting now.
+                getLogger().info('Local API is alive: %s', uri)
+                return
+            }
+            if (err.response !== undefined) {
+                getLogger().debug('Local API response: %s : %O', uri, err.response.statusMessage)
+                if (!localApiRetryStatusCodes.has(err.response.statusCode)) {
+                    throw fail(err)
+                }
+            }
+            if (timeout.completed) {
+                throw fail(err)
+            }
+            if (attempt === retryLimit) {
+                getLogger().debug('Local API: showing cancel notification')
+                void showMessageWithCancel('Waiting for local API to start...', timeout)
+            }
+            getLogger().debug(`Local API: retry (${attempt}): ${uri}: ${err.message}`)
+        } finally {
+            cancelOnCompletion.dispose()
+        }
+
+        await sleep(retryDelay)
+    }
 }
 
 export interface AttachDebuggerContext {
