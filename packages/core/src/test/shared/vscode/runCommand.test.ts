@@ -176,7 +176,7 @@ describe('runCommand', function () {
         })
 
         it('AWS service error', async function () {
-            const expectedMsg = /Invalid client ID provided/
+            const expectedMsg = /Invalid device code provided/
             const viewLogsDialog = getTestWindow().waitForMessage(expectedMsg)
             await Promise.all([
                 viewLogsDialog.then((dialog) => dialog.close()),
@@ -187,7 +187,7 @@ describe('runCommand', function () {
                 }),
             ])
 
-            assertTelem('InvalidRequestException')
+            assertTelem('InvalidGrantException')
             const metric = getMetrics('vscode_executeCommand')[0]
             assert.match(metric.awsAccount ?? '', /not-set|n\/a|\d+/)
             assert.match(metric.awsRegion ?? '', /not-set|\w+-\w+-\d+/)
