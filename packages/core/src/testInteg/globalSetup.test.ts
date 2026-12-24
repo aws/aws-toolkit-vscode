@@ -18,6 +18,7 @@ import { DeviceFlowAuthorization } from '../auth/sso/ssoAccessTokenProvider'
 import { globals } from '../shared'
 import { GlobalState } from '../shared/globalState'
 import { FakeExtensionContext } from '../test/fakeExtensionContext'
+import { Auth } from '../auth/auth'
 
 // ASSUMPTION: Tests are not run concurrently
 
@@ -59,6 +60,8 @@ export async function mochaGlobalSetup(extensionId: string) {
             // eslint-disable-next-line aws-toolkits/no-banned-usages
             globalState: new GlobalState(fakeContext.globalState),
         })
+
+        patchAuthInstance()
     }
 }
 
@@ -97,7 +100,22 @@ function patchWindow() {
  * otherwise we get: "Error: DialogService: refused to show dialog in tests. Contents: Do you want Code to open the external website?"
  */
 function patchAuth() {
-    globalSandbox.stub(tokenProvider.SsoAccessTokenProvider, 'create').callsFake((profile, cache, oidc) => {
-        return new DeviceFlowAuthorization(profile, cache, oidc)
-    })
+    globalSandbox.stub(tokenProvider.SsoAccessTokenProvider, 'create').callsFake(createDeviceFlowAuthorization)
+}
+
+function createDeviceFlowAuthorization(
+    ...[profile, cache, oidc]: Parameters<typeof tokenProvider.SsoAccessTokenProvider.create>
+): ReturnType<typeof tokenProvider.SsoAccessTokenProvider.create> {
+    return new DeviceFlowAuthorization(profile, cache, oidc)
+}
+
+/**
+ * {@link Auth} keeps its own reference to the token provider factory, taken when the instance is created, so the
+ * stub in {@link patchAuth} does not reach an instance that already exists.
+ */
+function patchAuthInstance() {
+    const auth = Auth.instance as unknown as {
+        createSsoTokenProvider: typeof tokenProvider.SsoAccessTokenProvider.create
+    }
+    globalSandbox.replace(auth, 'createSsoTokenProvider', createDeviceFlowAuthorization)
 }
