@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "SageMaker AI: Connecting to a space using a local credential profile (SSO/IAM Identity Center or credential_process) fails with \"Cannot find module ...js\" because webpack chunk files were not shipped with the extension"
+}
