@@ -8,7 +8,7 @@ import * as tcpPortUsed from 'tcp-port-used'
 import * as vscode from 'vscode'
 import * as nls from 'vscode-nls'
 import * as pathutil from '../utilities/pathUtils'
-import got, { OptionsOfTextResponseBody, RequestError } from 'got'
+import { OptionsOfTextResponseBody, RequestError } from 'got'
 import { isImageLambdaConfig } from '../../lambda/local/debugConfiguration'
 import { getFamily, RuntimeFamily } from '../../lambda/models/samLambdaRuntime'
 import { ExtContext } from '../extensions'
@@ -20,6 +20,7 @@ import { SamCliBuildInvocation, SamCliBuildInvocationArguments } from './cli/sam
 import { SamCliLocalInvokeInvocation, SamCliLocalInvokeInvocationArguments } from './cli/samCliLocalInvoke'
 import { SamLaunchRequestArgs } from './debugger/awsSamDebugger'
 import { buildSamCliStartApiArguments } from './cli/samCliStartApi'
+import { requestLocalApiWithRetry } from './localApiRequest'
 import { DefaultSamCliProcessInvoker } from './cli/samCliInvoker'
 import { APIGatewayProperties } from './debugger/awsSamDebugConfiguration.gen'
 import { ChildProcess } from '../utilities/processUtils'
@@ -407,31 +408,28 @@ async function requestLocalApi(
         timeout: { socket: 1000 },
         headers: api?.headers,
         method: reqMethod,
-        retry: {
-            // note: `calculateDelay` overrides the default function, so any functionality normally specified in the
-            // retry options needs to be implemented yourself
-            calculateDelay: (obj) => {
-                if (obj.error.response !== undefined) {
-                    getLogger().debug('Local API response: %s : %O', uri, obj.error.response.statusMessage)
-                }
-                if (obj.error.code === 'ETIMEDOUT' || obj.error.response?.statusCode === 403 || timeout.completed) {
-                    return 0
-                } else if (!notificationShown && obj.attemptCount >= retryLimit) {
-                    notificationShown = true
-                    getLogger().debug('Local API: showing cancel notification')
-                    void showMessageWithCancel('Waiting for local API to start...', timeout)
-                }
-
-                getLogger().debug(`Local API: retry (${obj.attemptCount}): ${uri}: ${obj.error.message}`)
-                return retryDelay
-            },
-        },
         // TODO: api?.stageVariables,
     }
 
     getLogger().info(localize('AWS.sam.localApi.request', 'Sending request to local API: {0}', uri))
 
-    await got(uri, reqOpts).catch((err: RequestError) => {
+    await requestLocalApiWithRetry(uri, reqOpts, async (error, attempt) => {
+        if (error.response) {
+            getLogger().debug('Local API response: %s : %O', uri, error.response.statusMessage)
+        }
+        if (error.code === 'ETIMEDOUT' || error.response?.statusCode === 403 || timeout.completed) {
+            return false
+        }
+        if (!notificationShown && attempt >= retryLimit) {
+            notificationShown = true
+            getLogger().debug('Local API: showing cancel notification')
+            void showMessageWithCancel('Waiting for local API to start...', timeout)
+        }
+
+        getLogger().debug(`Local API: retry (${attempt}): ${uri}: ${error.message}`)
+        await sleep(retryDelay)
+        return !timeout.completed
+    }).catch((err: RequestError) => {
         if (err.code === 'ETIMEDOUT') {
             // HACK: request timeout (as opposed to ECONNREFUSED)
             // is a hint that debugger is attached, so we can stop requesting now.
