@@ -157,6 +157,21 @@ async function openSamAppFile(applicationPath: string): Promise<vscode.Uri> {
     return document.uri
 }
 
+/** Describes a debug session for test output by its identifying fields. */
+function describeDebugSession(debugSession: vscode.DebugSession): string {
+    const { name, type, request, runtime, invokeTarget } = debugSession.configuration as Record<string, unknown>
+    return JSON.stringify(
+        {
+            id: debugSession.id,
+            name: debugSession.name,
+            type: debugSession.type,
+            configuration: { name, type, request, runtime, invokeTarget },
+        },
+        undefined,
+        2
+    )
+}
+
 /**
  * Returns a string if there is a validation issue, undefined if there is no issue.
  */
@@ -170,7 +185,7 @@ function validateSamDebugSession(
     if (name !== expectedName || runtime !== expectedRuntime) {
         const failMsg =
             `Unexpected DebugSession (expected name="${expectedName}" runtime="${expectedRuntime}"):` +
-            `\n${JSON.stringify(debugSession)}`
+            `\n${describeDebugSession(debugSession)}`
         return failMsg
     }
 }
@@ -497,11 +512,7 @@ describe('SAM Integration Tests', async function () {
                         assert.strictEqual(
                             vscode.debug.activeDebugSession.type,
                             'pwa-node',
-                            `unexpected debug session in progress: ${JSON.stringify(
-                                vscode.debug.activeDebugSession,
-                                undefined,
-                                2
-                            )}`
+                            `unexpected debug session in progress: ${describeDebugSession(vscode.debug.activeDebugSession)}`
                         )
 
                         sessionLog.push(`(WARNING) Unexpected debug session ${vscode.debug.activeDebugSession.name}`)
