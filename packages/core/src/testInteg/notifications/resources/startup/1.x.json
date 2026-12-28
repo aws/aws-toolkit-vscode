@@ -1,0 +1,43 @@
+{
+    "schemaVersion": "1.x",
+    "notifications": [
+        {
+            "id": "startup1",
+            "displayIf": {
+                "extensionId": "amazonwebservices.amazon-q-vscode"
+            },
+            "uiRenderInstructions": {
+                "content": {
+                    "en-US": {
+                        "title": "First startup test notification",
+                        "description": "First startup test notification"
+                    }
+                },
+                "onReceive": "toast",
+                "onClick": {
+                    "type": "openTextDocument"
+                },
+                "actions": []
+            }
+        },
+        {
+            "id": "startup2",
+            "displayIf": {
+                "extensionId": "amazonwebservices.amazon-q-vscode"
+            },
+            "uiRenderInstructions": {
+                "content": {
+                    "en-US": {
+                        "title": "Second startup test notification",
+                        "description": "Second startup test notification"
+                    }
+                },
+                "onReceive": "toast",
+                "onClick": {
+                    "type": "openTextDocument"
+                },
+                "actions": []
+            }
+        }
+    ]
+}
