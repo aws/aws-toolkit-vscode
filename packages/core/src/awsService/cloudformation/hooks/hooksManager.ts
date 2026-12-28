@@ -14,6 +14,7 @@ export class HooksManager implements Disposable {
     private hooks: HookSummary[] = []
     private nextToken?: string
     private loaded = false
+    private loadFailed = false
     private generation = 0
     private configurationGeneration = 0
     private pendingLoad?: Promise<void>
@@ -39,7 +40,7 @@ export class HooksManager implements Disposable {
     }
 
     async ensureLoaded(): Promise<void> {
-        if (!this.loaded) {
+        if (!this.loaded && !this.loadFailed) {
             await this.loadFirstPage()
         }
     }
@@ -65,6 +66,7 @@ export class HooksManager implements Disposable {
         this.hooks = []
         this.nextToken = undefined
         this.loaded = false
+        this.loadFailed = false
         this.pendingLoad = undefined
         this.generation++
         this.invalidateConfigurations()
@@ -140,11 +142,13 @@ export class HooksManager implements Disposable {
             if (generation !== this.generation) {
                 return
             }
-            await handleLspError(error, 'Error loading hooks')
             if (!loadMore) {
                 this.hooks = []
                 this.nextToken = undefined
+                this.loadFailed = true
+                this.notifyListeners()
             }
+            await handleLspError(error, 'Error loading hooks')
         }
     }
 }

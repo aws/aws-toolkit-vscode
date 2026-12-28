@@ -185,16 +185,75 @@ describe('HooksManager', () => {
             assert.deepStrictEqual(listener.firstCall.args[0], [])
         })
 
-        it('should not notify when loading fails', async () => {
+        it('should notify with an empty list when loading fails', async () => {
             mockClient.sendRequest.rejects(new Error('AccessDenied'))
             const listener = sandbox.stub()
             manager.addListener(listener)
 
             await manager.ensureLoaded()
 
-            assert.strictEqual(listener.called, false)
+            assert.strictEqual(listener.calledOnce, true)
+            assert.deepStrictEqual(listener.firstCall.args[0], [])
             assert.strictEqual(manager.isLoaded(), false)
+        })
+
+        it('should clear the previous hooks when refresh fails', async () => {
+            await manager.ensureLoaded()
+            mockClient.sendRequest.rejects(new Error('AccessDenied'))
+            const listener = sandbox.stub()
+            manager.addListener(listener)
+
+            await manager.refresh()
+
+            assert.strictEqual(listener.calledOnce, true)
+            assert.deepStrictEqual(listener.firstCall.args[0], [])
             assert.deepStrictEqual(manager.get(), [])
+            assert.strictEqual(manager.hasMore(), false)
+        })
+    })
+
+    describe('failed loads', () => {
+        beforeEach(() => {
+            mockClient.sendRequest.rejects(new Error('AccessDenied'))
+        })
+
+        it('should not retry on ensureLoaded after a failed load', async () => {
+            await manager.ensureLoaded()
+            await manager.ensureLoaded()
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 1)
+        })
+
+        it('should not request again when a listener redraws after a failed load', async () => {
+            const listener = sandbox.spy(() => void manager.ensureLoaded())
+            manager.addListener(listener)
+
+            await manager.ensureLoaded()
+            await manager.ensureLoaded()
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 1)
+            assert.strictEqual(listener.callCount, 1)
+        })
+
+        it('should retry on refresh after a failed load', async () => {
+            await manager.ensureLoaded()
+            mockClient.sendRequest.resolves({ hooks: [{ typeName: 'Hook1', typeArn: 'arn:1' }] })
+
+            await manager.refresh()
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+            assert.strictEqual(manager.isLoaded(), true)
+        })
+
+        it('should retry after clear following a failed load', async () => {
+            await manager.ensureLoaded()
+            mockClient.sendRequest.resolves({ hooks: [{ typeName: 'Hook1', typeArn: 'arn:1' }] })
+
+            manager.clear()
+            await manager.ensureLoaded()
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+            assert.strictEqual(manager.get().length, 1)
         })
     })
 
