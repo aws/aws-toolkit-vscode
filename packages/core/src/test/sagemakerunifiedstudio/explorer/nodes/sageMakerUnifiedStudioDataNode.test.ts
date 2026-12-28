@@ -8,6 +8,7 @@ import * as sinon from 'sinon'
 import * as vscode from 'vscode'
 import { SageMakerUnifiedStudioDataNode } from '../../../../sagemakerunifiedstudio/explorer/nodes/sageMakerUnifiedStudioDataNode'
 import { SageMakerUnifiedStudioProjectNode } from '../../../../sagemakerunifiedstudio/explorer/nodes/sageMakerUnifiedStudioProjectNode'
+import { NO_DATA_FOUND_MESSAGE } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
 import { DataZoneClient, DataZoneProject } from '../../../../sagemakerunifiedstudio/shared/client/datazoneClient'
 import { SmusAuthenticationProvider } from '../../../../sagemakerunifiedstudio/auth/providers/smusAuthenticationProvider'
 import * as s3Strategy from '../../../../sagemakerunifiedstudio/explorer/nodes/s3Strategy'
@@ -155,18 +156,16 @@ describe('SageMakerUnifiedStudioDataNode', function () {
             assert.ok(children[0].id.startsWith('smusDataExplorer-error-connections-'))
         })
 
-        // Fails, see #8904
-        it.skip('should return placeholder when no connections found', async function () {
+        it('should return placeholder when no connections found', async function () {
             mockDataZoneClient.listConnections.resolves([])
 
             const children = await dataNode.getChildren()
 
             assert.strictEqual(children.length, 1)
-            assert.strictEqual(children[0].resource, '[No data found]')
+            assert.strictEqual(children[0].resource, NO_DATA_FOUND_MESSAGE)
         })
 
-        // Fails, see #8904
-        it.skip('should create Bucket parent node and Redshift nodes for connections', async function () {
+        it('should create Bucket parent node and Redshift nodes for connections', async function () {
             const mockConnections = [
                 { connectionId: 's3-conn', type: 'S3', name: 's3-connection' },
                 { connectionId: 'redshift-conn', type: 'REDSHIFT', name: 'redshift-connection' },
@@ -200,7 +199,7 @@ describe('SageMakerUnifiedStudioDataNode', function () {
 
             const children = await dataNode.getChildren()
 
-            // Should have Bucket parent node and Redshift node
+            // Should have Connections parent node and Bucket parent node
             assert.strictEqual(children.length, 2)
 
             // Check for Bucket parent node
@@ -216,11 +215,14 @@ describe('SageMakerUnifiedStudioDataNode', function () {
             await bucketNode!.getChildren!()
             assert.ok((s3Strategy.createS3ConnectionNode as sinon.SinonStub).calledOnce)
 
+            // Verify Redshift nodes are created when Connections node is expanded
+            const connectionsNode = children.find((child) => child.id === 'connections-parent')
+            assert.ok(connectionsNode, 'Should have connections parent node')
+            await connectionsNode!.getChildren!()
             assert.ok((redshiftStrategy.createRedshiftConnectionNode as sinon.SinonStub).calledOnce)
         })
 
-        // Fails, see #8904
-        it.skip('should handle connection detail errors gracefully', async function () {
+        it('should handle connection detail errors gracefully', async function () {
             const mockConnections = [{ connectionId: 's3-conn', type: 'S3', name: 's3-connection' }]
 
             mockDataZoneClient.listConnections.resolves(mockConnections as any)
@@ -228,14 +230,15 @@ describe('SageMakerUnifiedStudioDataNode', function () {
             const children = await dataNode.getChildren()
 
             // Should have Bucket parent node even with connection errors
-            assert.strictEqual(children.length, 1)
-            assert.strictEqual(children[0].id, 'bucket-parent')
+            assert.strictEqual(children.length, 2)
+            const bucketNode = children.find((child) => child.id === 'bucket-parent')
+            assert.ok(bucketNode, 'Should have bucket parent node')
 
             // Mock connection credentials provider to reject when bucket is expanded
             mockAuthProvider.getConnectionCredentialsProvider.rejects(new Error('Connection error'))
 
             // Error should occur when expanding the Bucket node
-            const bucketChildren = await children[0].getChildren!()
+            const bucketChildren = await bucketNode!.getChildren!()
             assert.strictEqual(bucketChildren.length, 1)
             assert.ok(bucketChildren[0].id.startsWith('smusDataExplorer-error-s3-'))
         })
