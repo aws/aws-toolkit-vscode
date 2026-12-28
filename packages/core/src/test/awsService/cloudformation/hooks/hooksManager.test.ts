@@ -255,6 +255,21 @@ describe('HooksManager', () => {
             assert.strictEqual(mockClient.sendRequest.callCount, 2)
             assert.strictEqual(manager.get().length, 1)
         })
+
+        it('should keep the loaded hooks when loadMore fails', async () => {
+            mockClient.sendRequest.resolves({ hooks: [{ typeName: 'Hook1', typeArn: 'arn:1' }], nextToken: 'page-2' })
+            await manager.ensureLoaded()
+            mockClient.sendRequest.rejects(new Error('Rate exceeded'))
+            const listener = sandbox.stub()
+            manager.addListener(listener)
+
+            await manager.loadMore()
+
+            assert.strictEqual(manager.get().length, 1)
+            assert.strictEqual(manager.isLoaded(), true)
+            assert.strictEqual(manager.hasMore(), true)
+            assert.strictEqual(listener.called, false)
+        })
     })
 
     describe('concurrent loads', () => {
