@@ -164,7 +164,7 @@ describe('pathFind', function () {
 
         it('does not append `code` fallbacks for non-Kiro forks', function () {
             for (const cliName of ['code', 'cursor', 'windsurf']) {
-                const probes = getCliProbePaths(cliName, appRoot, vscExe)
+                const probes = getCliProbePaths(cliName, appRoot, vscExe).map((p) => p.replace(/\\/g, '/'))
                 const codeFallback = probes.find((p) => p.endsWith('/bin/code') && !p.endsWith(`/bin/${cliName}`))
                 assert.strictEqual(
                     codeFallback,
@@ -175,11 +175,7 @@ describe('pathFind', function () {
         })
 
         it('orders `kiro` probes before `code` fallbacks', function () {
-            // Fails on Windows, see #8904
-            if (process.platform === 'win32') {
-                this.skip()
-            }
-            const probes = getCliProbePaths('kiro', appRoot, vscExe)
+            const probes = getCliProbePaths('kiro', appRoot, vscExe).map((p) => p.replace(/\\/g, '/'))
             const lastKiroIdx = probes
                 .map((p, i) => ({ p, i }))
                 .filter(({ p }) => p.endsWith('/kiro') || p === 'kiro')
