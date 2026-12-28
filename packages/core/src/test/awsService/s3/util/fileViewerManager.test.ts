@@ -215,10 +215,16 @@ describe('FileViewerManager', function () {
         await fileViewerManager.dispose()
     })
 
-    // Fails, see #8904
-    it.skip('prompts if file size is greater than 4MB', async function () {
+    it('prompts if file size is greater than 4MB', async function () {
+        // The served content must be as long as the size the object declares
+        const content = Buffer.alloc(5 * Math.pow(10, 6))
+        const file = Object.assign(toFile(bucket, { Key: 'huge-image.jpg', ETag: '67890', Size: content.byteLength }), {
+            content,
+        })
+        s3.addFile(file)
+
         // User can "Continue".
-        const didOpen = fileViewerManager.openInReadMode({ ...bigImage, bucket })
+        const didOpen = fileViewerManager.openInReadMode({ ...file, bucket })
         await getTestWindow()
             .waitForMessage(/File size is more than 4MB/)
             .then((message) => message.selectItem(/Continue/))

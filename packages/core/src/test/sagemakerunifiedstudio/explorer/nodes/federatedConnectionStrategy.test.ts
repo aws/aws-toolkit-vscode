@@ -7,6 +7,7 @@ import * as assert from 'assert'
 import * as sinon from 'sinon'
 import * as vscode from 'vscode'
 import { createFederatedConnectionNode } from '../../../../sagemakerunifiedstudio/explorer/nodes/federatedConnectionStrategy'
+import { NO_DATA_FOUND_MESSAGE } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
 import { GlueClient, ListEntitiesCommand, DescribeEntityCommand } from '@aws-sdk/client-glue'
 import { ConnectionCredentialsProvider } from '../../../../sagemakerunifiedstudio/auth/providers/connectionCredentialsProvider'
 
@@ -74,8 +75,7 @@ describe('FederatedConnectionStrategy', function () {
             assert.ok(children[0].id.includes('error'))
         })
 
-        // Fails, see #8904
-        it.skip('should return placeholder when no entities found', async function () {
+        it('should return placeholder when no entities found', async function () {
             mockGlueClient.send.resolves({ Entities: [] })
 
             const node = await createFederatedConnectionNode(
@@ -86,7 +86,7 @@ describe('FederatedConnectionStrategy', function () {
 
             const children = await node.getChildren!()
             assert.strictEqual(children.length, 1)
-            assert.strictEqual(children[0].resource, '[No data found]')
+            assert.strictEqual(children[0].resource, NO_DATA_FOUND_MESSAGE)
         })
 
         it('should group tables under Tables container', async function () {

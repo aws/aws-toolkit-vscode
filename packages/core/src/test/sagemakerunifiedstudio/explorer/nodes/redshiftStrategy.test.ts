@@ -13,7 +13,7 @@ import {
 import { SQLWorkbenchClient } from '../../../../sagemakerunifiedstudio/shared/client/sqlWorkbenchClient'
 import * as sqlWorkbenchClient from '../../../../sagemakerunifiedstudio/shared/client/sqlWorkbenchClient'
 import { ConnectionClientStore } from '../../../../sagemakerunifiedstudio/shared/client/connectionClientStore'
-import { NodeType } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
+import { NodeType, NO_DATA_FOUND_MESSAGE } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
 import { ConnectionCredentialsProvider } from '../../../../sagemakerunifiedstudio/auth/providers/connectionCredentialsProvider'
 
 describe('redshiftStrategy', function () {
@@ -245,8 +245,7 @@ describe('redshiftStrategy', function () {
             assert.strictEqual((children[0] as RedshiftNode).data.nodeType, NodeType.REDSHIFT_DATABASE)
         })
 
-        // Fails, see #8904
-        it.skip('should return placeholder when connection params are missing', async function () {
+        it('should return placeholder when connection params are missing', async function () {
             const connection = {
                 connectionId: 'conn-123',
                 name: 'Test Connection',
@@ -273,7 +272,7 @@ describe('redshiftStrategy', function () {
             const children = await node.getChildren()
 
             assert.strictEqual(children.length, 1)
-            assert.strictEqual(children[0].resource, '[No data found]')
+            assert.strictEqual(children[0].resource, NO_DATA_FOUND_MESSAGE)
         })
 
         it.skip('should handle workgroup name in host', async function () {
