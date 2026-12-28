@@ -40,24 +40,26 @@ export class AwsCredentialsService implements Disposable {
             return
         }
 
-        const credentials = await globals.awsContext.getCredentials()
-        const profileName = globals.awsContext.getCredentialProfileName()
+        try {
+            const credentials = await globals.awsContext.getCredentials()
+            const profileName = globals.awsContext.getCredentialProfileName()
 
-        if (credentials && profileName) {
-            const encryptedRequest = await this.createEncryptedCredentialsRequest({
-                profile: profileName.replaceAll('profile:', ''),
-                region: this.regionManager.getSelectedRegion(),
-                accessKeyId: credentials.accessKeyId,
-                secretAccessKey: credentials.secretAccessKey,
-                sessionToken: credentials.sessionToken,
-            })
+            if (credentials && profileName) {
+                const encryptedRequest = await this.createEncryptedCredentialsRequest({
+                    profile: profileName.replaceAll('profile:', ''),
+                    region: this.regionManager.getSelectedRegion(),
+                    accessKeyId: credentials.accessKeyId,
+                    secretAccessKey: credentials.secretAccessKey,
+                    sessionToken: credentials.sessionToken,
+                })
 
-            await this.client.sendRequest('aws/credentials/iam/update', encryptedRequest)
+                await this.client.sendRequest('aws/credentials/iam/update', encryptedRequest)
+            }
+        } finally {
+            this.stacksManager.clear()
+            this.hooksManager.clear()
+            void this.resourcesManager.reload()
         }
-
-        this.stacksManager.clear()
-        this.hooksManager.clear()
-        void this.resourcesManager.reload()
     }
 
     async updateRegion(): Promise<void> {

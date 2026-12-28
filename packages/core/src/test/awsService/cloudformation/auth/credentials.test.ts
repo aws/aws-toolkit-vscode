@@ -7,6 +7,7 @@ import assert from 'assert'
 import * as sinon from 'sinon'
 import * as jose from 'jose'
 import { AwsCredentialsService, encryptionKey } from '../../../../awsService/cloudformation/auth/credentials'
+import globals from '../../../../shared/extensionGlobals'
 
 describe('AwsCredentialsService', function () {
     let sandbox: sinon.SinonSandbox
@@ -119,6 +120,36 @@ describe('AwsCredentialsService', function () {
                 mockHooksManager
             )
             await credentialsService.initialize(mockClient)
+            assert(mockHooksManager.clear.calledOnce)
+        })
+    })
+
+    describe('when the credentials update fails', function () {
+        beforeEach(function () {
+            sandbox.stub(globals.awsContext, 'getCredentials').resolves({
+                accessKeyId: 'test-key',
+                secretAccessKey: 'test-secret',
+                sessionToken: 'test-token',
+            } as any)
+            sandbox.stub(globals.awsContext, 'getCredentialProfileName').returns('profile:test')
+            mockClient.sendRequest.rejects(new Error('The security token included in the request is expired'))
+            mockResourcesManager.reload.resetHistory()
+        })
+
+        it('should still clear stacks, hooks and resources', async function () {
+            await assert.rejects(credentialsService.initialize(mockClient), /security token/)
+
+            assert(mockStacksManager.clear.calledOnce)
+            assert(mockHooksManager.clear.calledOnce)
+            assert(mockResourcesManager.reload.calledOnce)
+        })
+
+        it('should clear hooks on a Region change', async function () {
+            await assert.rejects(credentialsService.initialize(mockClient), /security token/)
+            mockHooksManager.clear.resetHistory()
+
+            await assert.rejects(credentialsService.updateRegion(), /security token/)
+
             assert(mockHooksManager.clear.calledOnce)
         })
     })
