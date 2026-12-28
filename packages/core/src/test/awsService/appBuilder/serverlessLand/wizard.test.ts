@@ -17,6 +17,22 @@ import * as sinon from 'sinon'
 import { AppNode } from '../../../../awsService/appBuilder/explorer/nodes/appNode'
 import { ResourceNode } from '../../../../awsService/appBuilder/explorer/nodes/resourceNode'
 import { getTestWindow } from '../../../../test/shared/vscode/window'
+import * as downloadPatterns from '../../../../shared/utilities/downloadPatterns'
+
+const patternTemplate = `AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  SourceBucket:
+    Type: AWS::S3::Bucket
+  DestinationBucket:
+    Type: AWS::S3::Bucket
+  ResizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.lambda_handler
+      Runtime: python3.14
+`
 
 describe('CreateWizard', async () => {
     const metadataPath = globals.context.asAbsolutePath(path.join('dist', 'src', 'serverlessLand', 'metadata.json'))
@@ -38,8 +54,14 @@ describe('CreateWizard', async () => {
     })
 
     describe(':) ServerlessLand Path', async () => {
-        // Fails, see #8904
-        it.skip('creates project with Python runtime and CDK', async () => {
+        it('creates project with Python runtime and CDK', async () => {
+            // Stands in for the release download, writing the pattern files where they would be unzipped
+            const getPattern = sandbox
+                .stub(downloadPatterns, 'getPattern')
+                .callsFake(async (_owner, _repoName, _assetName, outputDir) => {
+                    await fs.writeFile(vscode.Uri.joinPath(outputDir, 'template.yaml'), patternTemplate)
+                    await fs.writeFile(vscode.Uri.joinPath(outputDir, 'README.md'), '# Resizing image\n')
+                })
             rootNode = sandbox.spy(AppBuilderRootNode.instance)
             const testWindow = getTestWindow()
             const prompterTester = PrompterTester.init({ testWindow })
@@ -71,6 +93,15 @@ describe('CreateWizard', async () => {
                 .build()
 
             await vscode.commands.executeCommand('aws.toolkit.lambda.createServerlessLandProject')
+
+            sinon.assert.calledOnceWithExactly(
+                getPattern,
+                'aws-samples',
+                'serverless-patterns',
+                's3-lambda-resizing-python.zip',
+                sinon.match.any,
+                true
+            )
 
             const projectNode = await rootNode
                 .getChildren()

@@ -100,15 +100,20 @@ describe('UriHandler query decoding', function () {
         uriHandler = new UriHandler()
     })
 
-    // Fails, see #8904
-    it.skip('decodes %3D and %26 in query string for non-http protocol handlers (Cursor/Kiro)', async function () {
+    it('decodes %3D and %26 in query string for non-http protocol handlers (Cursor/Kiro)', async function () {
         let receivedParams: SearchParams | undefined
         uriHandler.onPath('/my/path', (q) => {
             receivedParams = q as SearchParams
         })
 
         // Simulate what Cursor/Kiro OS protocol handlers do: encode = as %3D and & as %26
-        const uri = makeUri('refreshUrl%3Dhttps%253A%252F%252Fexample.com%26sessionId%3Ds1')
+        // `Uri.from` keeps the query as given, whereas `Uri.parse` would percent-decode it
+        const uri = vscode.Uri.from({
+            scheme: 'scheme',
+            authority: 'authority',
+            path: '/my/path',
+            query: 'refreshUrl%3Dhttps%253A%252F%252Fexample.com%26sessionId%3Ds1',
+        })
         await uriHandler.handleUri(uri)
 
         assert.ok(receivedParams)
