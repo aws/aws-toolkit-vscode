@@ -123,7 +123,7 @@ describe('Serverless Land Integration', async () => {
             const lambdaResource = resourceNodes[0] as ResourceNode
             assert.strictEqual(lambdaResource.resource.resource.Type, 'AWS::Serverless::Function')
             assert(
-                'Runtime' in lambdaResource.resource.resource && lambdaResource.resource.resource.Runtime === 'dotnet8'
+                'Runtime' in lambdaResource.resource.resource && lambdaResource.resource.resource.Runtime === 'dotnet10'
             )
             assert.strictEqual(lambdaResource.resource.resource.Id, 'HelloWorldFunction')
             assert('Events' in lambdaResource.resource.resource)
