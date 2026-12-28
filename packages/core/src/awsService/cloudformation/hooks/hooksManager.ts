@@ -16,6 +16,7 @@ export class HooksManager implements Disposable {
     private loaded = false
     private generation = 0
     private configurationGeneration = 0
+    private pendingLoad?: Promise<void>
     private readonly listeners: HooksChangeListener[] = []
     private readonly configurations = new Map<string, Promise<string>>()
 
@@ -39,7 +40,7 @@ export class HooksManager implements Disposable {
 
     async ensureLoaded(): Promise<void> {
         if (!this.loaded) {
-            await this.loadHooks()
+            await this.loadFirstPage()
         }
     }
 
@@ -52,7 +53,7 @@ export class HooksManager implements Disposable {
 
     async refresh(): Promise<void> {
         this.reset()
-        await this.loadHooks()
+        await this.loadFirstPage()
     }
 
     clear(): void {
@@ -64,6 +65,7 @@ export class HooksManager implements Disposable {
         this.hooks = []
         this.nextToken = undefined
         this.loaded = false
+        this.pendingLoad = undefined
         this.generation++
         this.invalidateConfigurations()
     }
@@ -109,6 +111,18 @@ export class HooksManager implements Disposable {
     invalidateConfigurations(): void {
         this.configurationGeneration++
         this.configurations.clear()
+    }
+
+    private loadFirstPage(): Promise<void> {
+        if (!this.pendingLoad) {
+            const pending = this.loadHooks().finally(() => {
+                if (this.pendingLoad === pending) {
+                    this.pendingLoad = undefined
+                }
+            })
+            this.pendingLoad = pending
+        }
+        return this.pendingLoad
     }
 
     private async loadHooks(loadMore = false): Promise<void> {

@@ -198,6 +198,53 @@ describe('HooksManager', () => {
         })
     })
 
+    describe('concurrent loads', () => {
+        it('should share one request between concurrent ensureLoaded calls', async () => {
+            await Promise.all([manager.ensureLoaded(), manager.ensureLoaded(), manager.ensureLoaded()])
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 1)
+        })
+
+        it('should notify once for concurrent ensureLoaded calls', async () => {
+            const listener = sandbox.stub()
+            manager.addListener(listener)
+
+            await Promise.all([manager.ensureLoaded(), manager.ensureLoaded()])
+
+            assert.strictEqual(listener.callCount, 1)
+        })
+
+        it('should share the refresh request with ensureLoaded calls made during it', async () => {
+            await manager.ensureLoaded()
+            mockClient.sendRequest.resetHistory()
+
+            await Promise.all([manager.refresh(), manager.ensureLoaded()])
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 1)
+        })
+
+        it('should start a new request after clear while a load is pending', async () => {
+            let resolveOld: (value: unknown) => void = () => {}
+            mockClient.sendRequest.onFirstCall().returns(
+                new Promise((resolve) => {
+                    resolveOld = resolve
+                })
+            )
+            const pending = manager.ensureLoaded()
+
+            manager.clear()
+            const fresh = manager.ensureLoaded()
+            resolveOld({ hooks: [{ typeName: 'Private::Guard::OldRegion', typeArn: 'arn:old' }] })
+            await Promise.all([pending, fresh])
+
+            assert.strictEqual(mockClient.sendRequest.callCount, 2)
+            assert.deepStrictEqual(
+                manager.get().map((h) => h.typeName),
+                ['Private::Guard::S3Check', 'Private::Guard::IAMCheck']
+            )
+        })
+    })
+
     describe('stale responses', () => {
         it('should discard a response that resolves after clear', async () => {
             let resolveOld: (value: unknown) => void = () => {}
