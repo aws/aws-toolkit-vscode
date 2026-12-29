@@ -1,0 +1,55 @@
+{
+    "schemaVersion": "1.x",
+    "notifications": [
+        {
+            "id": "emergency1",
+            "displayIf": {
+                "extensionId": "amazonwebservices.amazon-q-vscode",
+                "additionalCriteria": [
+                    {
+                        "type": "AuthState",
+                        "values": ["notConnected"]
+                    }
+                ]
+            },
+            "uiRenderInstructions": {
+                "content": {
+                    "en-US": {
+                        "title": "Shown when not connected",
+                        "description": "Shown when not connected"
+                    }
+                },
+                "onReceive": "toast",
+                "onClick": {
+                    "type": "openTextDocument"
+                },
+                "actions": []
+            }
+        },
+        {
+            "id": "emergency2",
+            "displayIf": {
+                "extensionId": "amazonwebservices.amazon-q-vscode",
+                "additionalCriteria": [
+                    {
+                        "type": "AuthState",
+                        "values": ["connected"]
+                    }
+                ]
+            },
+            "uiRenderInstructions": {
+                "content": {
+                    "en-US": {
+                        "title": "Shown when connected",
+                        "description": "Shown when connected"
+                    }
+                },
+                "onReceive": "toast",
+                "onClick": {
+                    "type": "openTextDocument"
+                },
+                "actions": []
+            }
+        }
+    ]
+}
