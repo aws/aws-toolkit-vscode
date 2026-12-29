@@ -238,7 +238,11 @@ export const timeoutUtilsDescribe = describe('timeoutUtils', async function () {
             })
 
             const withoutWait = curr
-            await realInterval.nextCompletion()
+            try {
+                await realInterval.nextCompletion()
+            } finally {
+                realInterval.dispose()
+            }
             const withWait = curr
 
             assert.strictEqual(withoutWait, 'Did Not Change')
