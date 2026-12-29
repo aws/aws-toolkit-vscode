@@ -31,6 +31,17 @@ describe('HooksManager', () => {
         sandbox.restore()
     })
 
+    function deferFirstResponse(): { resolve: (value: unknown) => void; reject: (reason: unknown) => void } {
+        const deferred = { resolve: (_value: unknown) => {}, reject: (_reason: unknown) => {} }
+        mockClient.sendRequest.onFirstCall().returns(
+            new Promise((resolve, reject) => {
+                deferred.resolve = resolve
+                deferred.reject = reject
+            })
+        )
+        return deferred
+    }
+
     describe('lazy loading', () => {
         it('should not load hooks on construction', () => {
             assert.strictEqual(mockClient.sendRequest.called, false)
@@ -298,12 +309,7 @@ describe('HooksManager', () => {
         })
 
         it('should start a new request after clear while a load is pending', async () => {
-            let resolveOld: (value: unknown) => void = () => {}
-            mockClient.sendRequest.onFirstCall().returns(
-                new Promise((resolve) => {
-                    resolveOld = resolve
-                })
-            )
+            const { resolve: resolveOld } = deferFirstResponse()
             const pending = manager.ensureLoaded()
 
             manager.clear()
@@ -321,12 +327,7 @@ describe('HooksManager', () => {
 
     describe('stale responses', () => {
         it('should discard a response that resolves after clear', async () => {
-            let resolveOld: (value: unknown) => void = () => {}
-            mockClient.sendRequest.onFirstCall().returns(
-                new Promise((resolve) => {
-                    resolveOld = resolve
-                })
-            )
+            const { resolve: resolveOld } = deferFirstResponse()
             const pending = manager.ensureLoaded()
 
             manager.clear()
@@ -339,12 +340,7 @@ describe('HooksManager', () => {
         })
 
         it('should load the new list after a discarded response', async () => {
-            let resolveOld: (value: unknown) => void = () => {}
-            mockClient.sendRequest.onFirstCall().returns(
-                new Promise((resolve) => {
-                    resolveOld = resolve
-                })
-            )
+            const { resolve: resolveOld } = deferFirstResponse()
             mockClient.sendRequest
                 .onSecondCall()
                 .resolves({ hooks: [{ typeName: 'Private::Guard::NewRegion', typeArn: 'arn:new' }] })
@@ -362,12 +358,7 @@ describe('HooksManager', () => {
         })
 
         it('should discard an error that arrives after clear', async () => {
-            let rejectOld: (reason: unknown) => void = () => {}
-            mockClient.sendRequest.onFirstCall().returns(
-                new Promise((_resolve, reject) => {
-                    rejectOld = reject
-                })
-            )
+            const { reject: rejectOld } = deferFirstResponse()
             mockClient.sendRequest.onSecondCall().resolves({ hooks: [{ typeName: 'Hook1', typeArn: 'arn:1' }] })
             const pending = manager.ensureLoaded()
 
