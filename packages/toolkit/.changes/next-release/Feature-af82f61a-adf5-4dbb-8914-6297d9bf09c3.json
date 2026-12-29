@@ -1,0 +1,4 @@
+{
+	"type": "Feature",
+	"description": "CloudFormation: The explorer lists the hooks activated in your account and Region, with each hook's configuration"
+}

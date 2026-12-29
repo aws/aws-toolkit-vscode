@@ -1609,6 +1609,14 @@
                     "when": "false"
                 },
                 {
+                    "command": "aws.cloudformation.hooks.refresh",
+                    "when": "aws.cloudformation.hooksSupported"
+                },
+                {
+                    "command": "aws.cloudformation.api.loadMoreHooks",
+                    "when": "false"
+                },
+                {
                     "command": "aws.cloudformation.server.restartServer",
                     "when": "false"
                 }
@@ -2922,6 +2930,21 @@
                     "command": "aws.cloudformation.api.refreshAllResources",
                     "when": "view == aws.cloudformation && viewItem == resourceSection && !aws.cloudformation.refreshingAllResources",
                     "group": "1@2"
+                },
+                {
+                    "command": "aws.cloudformation.hooks.refresh",
+                    "when": "view == aws.cloudformation && viewItem == hookSection",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "aws.cloudformation.hooks.refresh",
+                    "when": "view == aws.cloudformation && viewItem == hookSectionWithMore",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "aws.cloudformation.api.loadMoreHooks",
+                    "when": "view == aws.cloudformation && viewItem == hookSectionWithMore",
+                    "group": "inline@2"
                 },
                 {
                     "command": "aws.cloudformation.stacks.viewChangeSet",
@@ -5090,6 +5113,18 @@
             {
                 "command": "aws.cloudformation.api.loadMoreResources",
                 "title": "Load More Resources",
+                "icon": "$(surround-with)",
+                "category": "AWS CloudFormation"
+            },
+            {
+                "command": "aws.cloudformation.hooks.refresh",
+                "title": "Refresh Hooks",
+                "icon": "$(refresh)",
+                "category": "AWS CloudFormation"
+            },
+            {
+                "command": "aws.cloudformation.api.loadMoreHooks",
+                "title": "Load More Hooks",
                 "icon": "$(surround-with)",
                 "category": "AWS CloudFormation"
             },
