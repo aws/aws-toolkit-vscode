@@ -3,10 +3,21 @@
  * SPDX-License-Identifier: Apache-2.0 fort
  */
 
-import { RemoteFetcher } from '../../notifications/controller'
-import { NotificationsController } from '../../notifications/controller'
+import {
+    LocalFetcher,
+    NotificationFetcher,
+    NotificationsController,
+    RemoteFetcher,
+} from '../../notifications/controller'
 import { NotificationsNode } from '../../notifications/panelNode'
-import { NotificationsState, RuleContext } from '../../notifications/types'
+import { RuleEngine } from '../../notifications/rules'
+import {
+    defaultNotificationsState,
+    Notifications,
+    NotificationsState,
+    NotificationType,
+    RuleContext,
+} from '../../notifications/types'
 import globals from '../../shared/extensionGlobals'
 import assert from 'assert'
 import { VSCODE_EXTENSION_ID } from '../../shared/extensions'
@@ -15,13 +26,13 @@ import { globalKey } from '../../shared/globalState'
 
 describe('Notifications Integration Test', function () {
     const storageKey = 'aws.notifications.test' as globalKey
-    let fetcher: RemoteFetcher
+    let fetcher: LocalFetcher
     let panelNode: NotificationsNode
 
-    function getController(activeExtensions: string[], connected: boolean) {
+    function getRuleContext(connected: boolean): RuleContext {
         const authState = connected ? 'connected' : 'notConnected'
 
-        const ruleContext: RuleContext = {
+        return {
             ideVersion: '1.83.0',
             extensionVersion: '1.20.0',
             os: 'LINUX',
@@ -30,18 +41,22 @@ describe('Notifications Integration Test', function () {
             authRegions: ['us-east-2'],
             authStates: [authState],
             authScopes: ['codewhisperer:completions', 'codewhisperer:analysis'],
-            activeExtensions: activeExtensions,
+            activeExtensions: [VSCODE_EXTENSION_ID.amazonq],
         }
+    }
 
-        return new NotificationsController(panelNode, async () => ruleContext, fetcher, storageKey)
+    function getController(connected: boolean, source: NotificationFetcher = fetcher) {
+        const ruleContext = getRuleContext(connected)
+
+        return new NotificationsController(panelNode, async () => ruleContext, source, storageKey)
     }
 
     beforeEach(async function () {
         panelNode = NotificationsNode.instance
-        // fetch from test host file folder
-        fetcher = new RemoteFetcher(
-            'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/integ/VSCode/startup/1.x.json',
-            'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/integ/VSCode/emergency/1.x.json'
+        // Paths are relative to the running extension's root folder.
+        fetcher = new LocalFetcher(
+            '../core/src/testInteg/notifications/resources/startup/1.x.json',
+            '../core/src/testInteg/notifications/resources/emergency/1.x.json'
         )
     })
 
@@ -50,8 +65,39 @@ describe('Notifications Integration Test', function () {
         await globals.globalState.update(storageKey, undefined)
     })
 
+    it('Serves well-formed notifications on the integ channel', async function () {
+        // The channel is shared for trying out notifications, so its contents vary.
+        const remoteFetcher = new RemoteFetcher(
+            'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/integ/VSCode/startup/1.x.json',
+            'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/integ/VSCode/emergency/1.x.json'
+        )
+        const ruleEngine = new RuleEngine(getRuleContext(true))
+        const categories: NotificationType[] = ['startUp', 'emergency']
+
+        for (const category of categories) {
+            const { content } = await remoteFetcher.fetch(category)
+            assert.ok(content, `No content for ${category}`)
+
+            const payload: Notifications = JSON.parse(content)
+            assert.strictEqual(payload.schemaVersion, '1.x')
+            assert.ok(Array.isArray(payload.notifications), `No notifications array for ${category}`)
+
+            for (const n of payload.notifications) {
+                assert.ok(n.id, `Missing id in ${category}`)
+                assert.ok(n.displayIf?.extensionId, `Missing displayIf.extensionId: ${n.id}`)
+                assert.ok(n.uiRenderInstructions?.content?.['en-US']?.title, `Missing title: ${n.id}`)
+                assert.ok(['toast', 'modal'].includes(n.uiRenderInstructions.onReceive), `Bad onReceive: ${n.id}`)
+                assert.ok(
+                    ['modal', 'openTextDocument', 'openUrl'].includes(n.uiRenderInstructions.onClick?.type),
+                    `Bad onClick: ${n.id}`
+                )
+                assert.doesNotThrow(() => ruleEngine.shouldDisplayNotification(n), `Bad criteria: ${n.id}`)
+            }
+        }
+    })
+
     it('Receive notifications polling from endpoint', async function () {
-        const controller = getController([VSCODE_EXTENSION_ID.amazonq], true)
+        const controller = getController(true)
 
         await controller.pollForStartUp()
         await controller.pollForEmergencies()
@@ -74,7 +120,7 @@ describe('Notifications Integration Test', function () {
     })
 
     it('Display notification according to criterias', async function () {
-        const controller = getController([VSCODE_EXTENSION_ID.amazonq], false)
+        const controller = getController(false)
         await controller.pollForEmergencies()
 
         // Verify that only the not authed notification is displayed
@@ -88,25 +134,24 @@ describe('Notifications Integration Test', function () {
     })
 
     it('Should trigger onReceive only for newly received notifications', async function () {
-        const controller = getController([VSCODE_EXTENSION_ID.amazonq], true)
         const onReceiveSpy = sinon.spy(panelNode, 'onReceiveNotifications')
 
-        // Simulate alreadying receving a notification
-        const existingNotificationID = 'startup1'
-        const state = globals.globalState.get<NotificationsState>(controller.storageKey)
-        if (state) {
-            state.newlyReceived.push(existingNotificationID)
-            await globals.globalState.update(controller.storageKey, state)
-        }
+        // Simulate already having received the first startup notification
+        const { content } = await fetcher.fetch('startUp')
+        assert.ok(content, 'StartUp fixture should be readable')
+        const payload: Notifications = JSON.parse(content)
+        await globals.globalState.update(storageKey, {
+            ...defaultNotificationsState(),
+            startUp: { payload: { ...payload, notifications: [payload.notifications[0]] } },
+        })
 
-        // Poll for new notification
-        await controller.pollForStartUp()
+        await getController(true).pollForStartUp()
 
-        /**
-         * Since we simulated startup1 is already received
-         * onReceived should be called exactly once for startup2
-         */
-        assert.ok(onReceiveSpy.calledOnce, 'only one new notification received')
+        assert.ok(onReceiveSpy.calledOnce, 'only one batch of new notifications received')
+        assert.deepStrictEqual(
+            onReceiveSpy.args[0][0].map((n) => n.id),
+            ['startup2']
+        )
 
         onReceiveSpy.restore()
     })

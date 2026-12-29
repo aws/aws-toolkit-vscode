@@ -29,6 +29,7 @@ import { isAmazonQ } from '../shared/extensionUtilities'
 import { telemetry } from '../shared/telemetry/telemetry'
 import { randomUUID } from '../shared/crypto'
 import { waitUntil } from '../shared/utilities/timeoutUtils'
+import { DevSettings } from '../shared/settings'
 
 const logger = getLogger('notifications')
 
@@ -275,8 +276,17 @@ export class RemoteFetcher implements NotificationFetcher {
         'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/VSCode/emergency/1.x.json'
 
     constructor(startUpPath?: string, emergencyPath?: string) {
-        this.startUpEndpoint = startUpPath ?? this.startUpEndpoint
-        this.emergencyEndpoint = emergencyPath ?? this.emergencyEndpoint
+        const overrides = DevSettings.instance.get('endpoints', {})
+        this.startUpEndpoint = startUpPath ?? overrides['notificationsStartup'] ?? this.startUpEndpoint
+        this.emergencyEndpoint = emergencyPath ?? overrides['notificationsEmergency'] ?? this.emergencyEndpoint
+
+        if (overrides['notificationsStartup'] || overrides['notificationsEmergency']) {
+            logger.debug(
+                'Notification endpoints overridden by dev settings, startUp: %s, emergency: %s',
+                this.startUpEndpoint,
+                this.emergencyEndpoint
+            )
+        }
     }
 
     fetch(category: NotificationType, versionTag?: string): Promise<ResourceResponse> {
@@ -343,6 +353,9 @@ export class LocalFetcher implements NotificationFetcher {
  *   3. (optional) Reset the current notification state via the "Reset feature state" option.
  *   4. Add notifications to the payload via the `Notifications: Edit Notifications` option.
  *   5. Save to send the notification.
+ *   6. (optional) Replace the public endpoints with your own via the user setting
+ *      `"aws.dev.endpoints": { "notificationsStartup": "<url>", "notificationsEmergency": "<url>" }`.
+ *      {@link RemoteFetcher} reads these keys, so they apply with or without dev mode.
  *
  * Save to receive these notifications AND ALSO fetch from the public endpoint.
  */

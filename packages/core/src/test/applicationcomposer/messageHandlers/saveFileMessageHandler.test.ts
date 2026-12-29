@@ -6,7 +6,7 @@
 import assert from 'assert'
 import sinon from 'sinon'
 import path from 'path'
-import { createTemplate, createWebviewContext } from '../utils'
+import { createFakePanel, createWebviewContext } from '../utils'
 import { saveFileMessageHandler } from '../../../applicationcomposer/messageHandlers/saveFileMessageHandler'
 import { Command, MessageType } from '../../../applicationcomposer/types'
 
@@ -16,7 +16,7 @@ describe('saveFileMessageHandler', function () {
     })
 
     it('rejects path traversal via relative path', async function () {
-        const panel = await createTemplate()
+        const panel = createFakePanel()
         const postMessageSpy = sinon.spy(panel.webview, 'postMessage')
         const context = await createWebviewContext({
             panel,
@@ -42,7 +42,7 @@ describe('saveFileMessageHandler', function () {
     })
 
     it('rejects path traversal via absolute path component', async function () {
-        const panel = await createTemplate()
+        const panel = createFakePanel()
         const postMessageSpy = sinon.spy(panel.webview, 'postMessage')
         const context = await createWebviewContext({
             panel,
@@ -68,7 +68,7 @@ describe('saveFileMessageHandler', function () {
     })
 
     it('allows valid relative path within workspace', async function () {
-        const panel = await createTemplate()
+        const panel = createFakePanel()
         const postMessageSpy = sinon.spy(panel.webview, 'postMessage')
         const tmpDir = path.join(__dirname, 'tmp-test-workspace')
         const context = await createWebviewContext({

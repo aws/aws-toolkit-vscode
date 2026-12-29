@@ -143,7 +143,7 @@ const scenarios: TestScenario[] = [
     generateScenario('dotnet', '6', { baseImage: 'amazon/dotnet6-base' }, true),
     generateScenario(
         'java',
-        '.al2',
+        '8.al2',
         { baseImage: 'amazon/java8.al2-base', sourceTag: 'Maven', dependencyManager: 'maven' },
         true
     ),
@@ -155,6 +155,21 @@ async function openSamAppFile(applicationPath: string): Promise<vscode.Uri> {
     const document = await vscode.workspace.openTextDocument(applicationPath)
 
     return document.uri
+}
+
+/** Describes a debug session for test output by its identifying fields. */
+function describeDebugSession(debugSession: vscode.DebugSession): string {
+    const { name, type, request, runtime, invokeTarget } = debugSession.configuration as Record<string, unknown>
+    return JSON.stringify(
+        {
+            id: debugSession.id,
+            name: debugSession.name,
+            type: debugSession.type,
+            configuration: { name, type, request, runtime, invokeTarget },
+        },
+        undefined,
+        2
+    )
 }
 
 /**
@@ -170,7 +185,7 @@ function validateSamDebugSession(
     if (name !== expectedName || runtime !== expectedRuntime) {
         const failMsg =
             `Unexpected DebugSession (expected name="${expectedName}" runtime="${expectedRuntime}"):` +
-            `\n${JSON.stringify(debugSession)}`
+            `\n${describeDebugSession(debugSession)}`
         return failMsg
     }
 }
@@ -497,11 +512,7 @@ describe('SAM Integration Tests', async function () {
                         assert.strictEqual(
                             vscode.debug.activeDebugSession.type,
                             'pwa-node',
-                            `unexpected debug session in progress: ${JSON.stringify(
-                                vscode.debug.activeDebugSession,
-                                undefined,
-                                2
-                            )}`
+                            `unexpected debug session in progress: ${describeDebugSession(vscode.debug.activeDebugSession)}`
                         )
 
                         sessionLog.push(`(WARNING) Unexpected debug session ${vscode.debug.activeDebugSession.name}`)

@@ -173,10 +173,6 @@ describe('ManifestResolver - retry, atomic save, and adapter', function () {
 
     describe('atomic manifest save (temp + rename)', function () {
         it('writes to temp file then renames to manifest.json', async function () {
-            // Fails on Windows, see #8904
-            if (process.platform === 'win32') {
-                this.skip()
-            }
             const fetchFn = sandbox.stub().resolves(new Response(validManifest, { status: 200 }))
             const sleepFn = sandbox.stub().resolves()
 
@@ -190,7 +186,7 @@ describe('ManifestResolver - retry, atomic save, and adapter', function () {
             sinon.assert.calledOnce(writeFileStub)
             const writePath = writeFileStub.getCall(0).args[0] as string
             assert.ok(writePath.endsWith('.tmp'), `Expected temp file path, got: ${writePath}`)
-            assert.ok(writePath.includes('/tmp/test-cache/test-lsp/manifest.json.'))
+            assert.ok(writePath.includes(path.join('/tmp/test-cache/test-lsp', 'manifest.json.')))
             assert.strictEqual(writeFileStub.getCall(0).args[1], validManifest)
 
             // rename should be called from temp to final
