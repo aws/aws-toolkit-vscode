@@ -40,6 +40,7 @@ import {
 } from './commands/cfnCommands'
 import { openStackTemplateCommand } from './commands/openStackTemplate'
 import { selectRegionCommand } from './commands/regionCommands'
+import { refreshHooksCommand, loadMoreHooksCommand } from './commands/hookCommands'
 import { AwsCredentialsService, encryptionKey } from './auth/credentials'
 import { ExtensionId, ExtensionName, CloudFormationTelemetrySettings } from './extensionConfig'
 import { commandKey } from './utils'
@@ -72,6 +73,9 @@ import { LspLauncher, LanguageClientFactory } from '../../shared/lsp/lspLauncher
 import { getLogger } from '../../shared/logger/logger'
 import { ChangeSetsManager } from './stacks/changeSetsManager'
 import { CfnEnvironmentManager } from './cfn-init/cfnEnvironmentManager'
+import { HooksManager } from './hooks/hooksManager'
+import { minHooksServerVersion, serverSupportsHooks } from './hooks/hooksSupport'
+import { setContext } from '../../shared/vscode/setContext'
 import { CfnEnvironmentSelector } from './ui/cfnEnvironmentSelector'
 import { CfnInitUiInterface } from './cfn-init/cfnInitUiInterface'
 import { CfnInitCliCaller } from './cfn-init/cfnInitCliCaller'
@@ -191,6 +195,15 @@ async function setupPostStart(client: LanguageClient, serverProvider: LspServerP
     const serverRootDir = await serverProvider.serverRootDir()
 
     const stacksManager = new StacksManager(client)
+    const hooksManager = new HooksManager(client)
+    const serverVersion = client.initializeResult?.serverInfo?.version
+    const hooksSupported = serverSupportsHooks(serverVersion)
+    await setContext('aws.cloudformation.hooksSupported', hooksSupported)
+    if (!hooksSupported) {
+        getLogger('awsCfnLsp').info(
+            `CloudFormation hooks need language server ${minHooksServerVersion} or later; server version is ${serverVersion ?? 'unknown'}`
+        )
+    }
     const documentManager = new DocumentManager(client)
     const resourceSelector = new ResourceSelector(client)
     const resourcesManager = new ResourcesManager(client, resourceSelector)
@@ -215,31 +228,37 @@ async function setupPostStart(client: LanguageClient, serverProvider: LspServerP
         changeSetManager,
         documentManager,
         globals.regionProvider,
-        environmentManager
+        environmentManager,
+        hooksSupported ? hooksManager : undefined
     )
 
     resourceSelector.setRefreshCallback(() => cfnExplorer.refresh())
 
     resourcesManager.addListener(() => {
-        cfnExplorer.refresh()
+        cfnExplorer.rerender()
     })
     stacksManager.addListener(() => {
-        cfnExplorer.refresh()
+        cfnExplorer.rerender()
     })
-    documentManager.addListener(() => {
-        cfnExplorer.refresh()
+    hooksManager.addListener(() => {
+        cfnExplorer.rerender()
     })
     environmentManager.addListener(() => {
-        cfnExplorer.refresh()
+        cfnExplorer.rerender()
     })
 
-    const credentialsService = new AwsCredentialsService(stacksManager, resourcesManager, cfnExplorer.regionManager)
+    const credentialsService = new AwsCredentialsService(
+        stacksManager,
+        resourcesManager,
+        cfnExplorer.regionManager,
+        hooksManager
+    )
     cfnExplorer.setCredentialsService(credentialsService)
 
     const stackViewCoordinator = new StackViewCoordinator()
     stackViewCoordinator.setStackStatusUpdateCallback((stackName, stackStatus) => {
         stacksManager.updateStackStatus(stackName, stackStatus)
-        cfnExplorer.refresh()
+        cfnExplorer.rerender()
     })
 
     const diffProvider = new DiffWebviewProvider(stackViewCoordinator)
@@ -293,6 +312,8 @@ async function setupPostStart(client: LanguageClient, serverProvider: LspServerP
         deleteChangeSetCommand(client),
         viewChangeSetCommand(client, diffProvider),
         refreshCommand(stacksManager),
+        refreshHooksCommand(hooksManager),
+        loadMoreHooksCommand(hooksManager),
         openStackTemplateCommand(client),
         selectRegionCommand(cfnExplorer),
         selectEnvironmentCommand(cfnExplorer),
