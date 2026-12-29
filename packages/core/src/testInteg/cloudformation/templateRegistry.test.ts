@@ -50,7 +50,7 @@ describe('CloudFormation Template Registry', async function () {
         await registryHasTargetNumberOfFiles(registry, 2)
     })
 
-    it.skip('adds dynamically-added template files with yaml and yml extensions at various nesting levels', async function () {
+    it('adds dynamically-added template files with yaml and yml extensions at various nesting levels', async function () {
         registry.addWatchPatterns(['**/test.{yaml,yml}'])
         await registry.rebuild()
 
