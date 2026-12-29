@@ -10,6 +10,7 @@ import assert from 'assert'
 import { ToolkitNotification } from '../../notifications/types'
 import { panelNode } from './controller.test'
 import { getTestWindow } from '../shared/vscode/window'
+import { ShownMessage } from '../shared/vscode/message'
 import * as VsCodeUtils from '../../shared/utilities/vsCodeUtils'
 import { assertTextEditorContains, installFakeClock } from '../testUtil'
 import { waitUntil } from '../../shared/utilities/timeoutUtils'
@@ -62,7 +63,7 @@ describe('Notifications Rendering', function () {
         const testWindow = getTestWindow()
         const notification = getModalNotification()
 
-        testWindow.onDidShowMessage((message) => {
+        onModalNotification(testWindow, (message) => {
             const expectedButtons =
                 notification.uiRenderInstructions.actions?.map((actions) => actions.displayText['en-US']) ?? []
             for (const buttonText of expectedButtons) {
@@ -90,7 +91,7 @@ describe('Notifications Rendering', function () {
     // test modal buttons behavior
     it('executes updateAndReload type button', async function () {
         const testWindow = getTestWindow()
-        testWindow.onDidShowMessage((message) => {
+        onModalNotification(testWindow, (message) => {
             // Simulate user clicking update and reload type
             message.selectItem('Update and Reload')
         })
@@ -114,7 +115,7 @@ describe('Notifications Rendering', function () {
 
     it('executes openUrl type button', async function () {
         const testWindow = getTestWindow()
-        testWindow.onDidShowMessage((message) => {
+        onModalNotification(testWindow, (message) => {
             // Simulate user clicking open URL type
             message.selectItem('Proceed to Wiki')
         })
@@ -124,7 +125,7 @@ describe('Notifications Rendering', function () {
 
     it('executes openTextDocument type button', async function () {
         const testWindow = getTestWindow()
-        testWindow.onDidShowMessage((message) => {
+        onModalNotification(testWindow, (message) => {
             // Simulate user clicking open txt type
             message.selectItem('Read More')
         })
@@ -132,6 +133,22 @@ describe('Notifications Rendering', function () {
         await verifyTxtNotification(notification)
     })
 })
+
+/**
+ * Handles only the modal of {@link getModalNotification}. Other messages, such as errors from language clients
+ * still running from earlier tests, are left alone.
+ */
+function onModalNotification(
+    testWindow: ReturnType<typeof getTestWindow>,
+    handler: (message: ShownMessage) => void
+): vscode.Disposable {
+    const buttons = getModalNotification().uiRenderInstructions.actions?.map((a) => a.displayText['en-US']) ?? []
+    return testWindow.onDidShowMessage((message) => {
+        if (buttons.every((b) => message.items.some((item) => item.title === b))) {
+            handler(message)
+        }
+    })
+}
 
 // generate test notifications
 function getToastURLTestNotification(): ToolkitNotification {
