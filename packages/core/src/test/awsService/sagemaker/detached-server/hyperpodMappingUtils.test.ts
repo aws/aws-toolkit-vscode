@@ -5,20 +5,27 @@
 
 import * as sinon from 'sinon'
 import assert from 'assert'
+import { promises as fs } from 'fs' // eslint-disable-line no-restricted-imports
 import * as hyperpodMappingUtils from '../../../../awsService/sagemaker/detached-server/hyperpodMappingUtils'
 
 describe('hyperpodMappingUtils', () => {
     let readStub: sinon.SinonStub
     let writeStub: sinon.SinonStub
+    let renameStub: sinon.SinonStub
 
     beforeEach(() => {
-        readStub = sinon.stub(hyperpodMappingUtils, 'readHyperpodMapping')
-        writeStub = sinon.stub(hyperpodMappingUtils, 'writeHyperpodMapping').resolves()
+        readStub = sinon.stub(fs, 'readFile')
+        writeStub = sinon.stub(fs, 'writeFile').resolves()
+        renameStub = sinon.stub(fs, 'rename').resolves()
     })
 
     afterEach(() => {
         sinon.restore()
     })
+
+    function givenMapping(mapping: hyperpodMappingUtils.HyperpodMappings) {
+        readStub.resolves(JSON.stringify(mapping))
+    }
 
     describe('createConnectionKey', () => {
         it('creates key from workspace, namespace, and cluster', () => {
@@ -49,9 +56,8 @@ describe('hyperpodMappingUtils', () => {
     }
 
     describe('getHyperpodFreshEntry', () => {
-        // Fails, see #8904
-        it.skip('returns fresh entry and marks consumed', async () => {
-            readStub.resolves(freshMapping)
+        it('returns fresh entry and marks consumed', async () => {
+            givenMapping(freshMapping)
 
             const entry = await hyperpodMappingUtils.getHyperpodFreshEntry('ws:ns:cluster')
             assert.strictEqual(entry?.sessionId, 'sess-1')
@@ -60,22 +66,21 @@ describe('hyperpodMappingUtils', () => {
             assert(writeStub.calledOnce)
         })
 
-        // Fails, see #8904
-        it.skip('checks initial-connection first regardless of requestId', async () => {
-            readStub.resolves(freshMapping)
+        it('checks initial-connection first regardless of requestId', async () => {
+            givenMapping(freshMapping)
 
             const entry = await hyperpodMappingUtils.getHyperpodFreshEntry('ws:ns:cluster', '1234567890')
             assert.strictEqual(entry?.sessionId, 'sess-1')
         })
 
         it('returns undefined when no deepLink section exists', async () => {
-            readStub.resolves({})
+            givenMapping({})
             const entry = await hyperpodMappingUtils.getHyperpodFreshEntry('ws:ns:cluster')
             assert.strictEqual(entry, undefined)
         })
 
         it('returns undefined when entry is consumed', async () => {
-            readStub.resolves({
+            givenMapping({
                 deepLink: {
                     'ws:ns:cluster': {
                         requests: {
@@ -96,8 +101,7 @@ describe('hyperpodMappingUtils', () => {
     })
 
     describe('markHyperpodConsumed', () => {
-        // Fails, see #8904
-        it.skip('sets status to consumed and writes', async () => {
+        it('sets status to consumed and writes', async () => {
             const mapping = {
                 deepLink: {
                     'ws:ns:cluster': {
@@ -112,26 +116,27 @@ describe('hyperpodMappingUtils', () => {
                     },
                 },
             }
-            readStub.resolves(mapping)
+            givenMapping(mapping)
 
             await hyperpodMappingUtils.markHyperpodConsumed('ws:ns:cluster', 'initial-connection')
 
             assert(writeStub.calledOnce)
-            const written = writeStub.firstCall.args[0]
+            const [tempPath, json] = writeStub.firstCall.args
+            const written = JSON.parse(json)
             assert.strictEqual(written.deepLink['ws:ns:cluster'].requests['initial-connection'].status, 'consumed')
+            assert(renameStub.calledOnceWithExactly(tempPath, hyperpodMappingUtils.hyperpodMappingFilePath))
         })
 
         it('does nothing when entry does not exist', async () => {
-            readStub.resolves({ deepLink: {} })
+            givenMapping({ deepLink: {} })
             await hyperpodMappingUtils.markHyperpodConsumed('ws:ns:cluster')
             assert(writeStub.notCalled)
         })
     })
 
     describe('getHyperpodRequestStatus', () => {
-        // Fails, see #8904
-        it.skip('returns fresh when entry is fresh', async () => {
-            readStub.resolves({
+        it('returns fresh when entry is fresh', async () => {
+            givenMapping({
                 deepLink: {
                     'ws:ns:cluster': {
                         requests: {
@@ -146,7 +151,7 @@ describe('hyperpodMappingUtils', () => {
         })
 
         it('returns not-started when no entry exists', async () => {
-            readStub.resolves({})
+            givenMapping({})
             const status = await hyperpodMappingUtils.getHyperpodRequestStatus('ws:ns:cluster')
             assert.strictEqual(status, 'not-started')
         })

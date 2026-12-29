@@ -1410,6 +1410,9 @@ describe('SmusAuthenticationProvider', function () {
 
             getInstanceStub = sinon.stub(DataZoneCustomClientHelper, 'getInstance').returns(mockClientHelper)
 
+            // The project has no IAM connections unless a test provides them
+            mockDataZoneClient.fetchConnections = sinon.stub().resolves({ items: [] }) as any
+
             // Setup getDomain to return domain details
             getDomainStub.resolves({
                 id: testResourceMetadata.AdditionalMetadata.DataZoneDomainId,
@@ -1422,17 +1425,17 @@ describe('SmusAuthenticationProvider', function () {
             sinon.restore()
         })
 
-        // Fails, see #8904
-        it.skip('should set IAM mode context to true when domain is IAM mode', async function () {
+        it('should set IAM mode context to true when domain is IAM mode', async function () {
             getResourceMetadataStub.returns(testResourceMetadata)
 
-            // Override getDomain to return an IAM domain with EXPRESS preferences
+            // Override getDomain to return an IAM domain
             mockClientHelper.getDomain = sinon.stub().resolves({
                 id: testResourceMetadata.AdditionalMetadata.DataZoneDomainId,
                 domainVersion: 'V2',
                 iamSignIns: ['IAM_ROLE', 'IAM_USER'],
-                preferences: { DOMAIN_MODE: 'EXPRESS' },
             })
+            // An EXPRESS domain is identified by its 'default.iam' connection
+            mockDataZoneClient.fetchConnections.resolves({ items: [{ name: 'default.iam' }] } as any)
 
             await smusAuthProvider['initIamModeContextInSpaceEnvironment']()
 

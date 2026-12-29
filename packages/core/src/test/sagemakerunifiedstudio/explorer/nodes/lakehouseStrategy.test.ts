@@ -13,7 +13,7 @@ import {
 import { GlueCatalog } from '@amzn/glue-catalog-client'
 import { GlueClient } from '../../../../sagemakerunifiedstudio/shared/client/glueClient'
 import { ConnectionClientStore } from '../../../../sagemakerunifiedstudio/shared/client/connectionClientStore'
-import { NodeType } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
+import { NodeType, NO_DATA_FOUND_MESSAGE } from '../../../../sagemakerunifiedstudio/explorer/nodes/types'
 import { ConnectionCredentialsProvider } from '../../../../sagemakerunifiedstudio/auth/providers/connectionCredentialsProvider'
 
 describe('LakehouseStrategy', function () {
@@ -217,12 +217,8 @@ describe('LakehouseStrategy', function () {
             )
             const children = await node.getChildren()
 
-            // Check if placeholder exists - it should be a TreeItem with label '[No data found]'
-            const hasPlaceholder = children.some((child) => {
-                const treeItem = (child as any).data?.value
-                return treeItem === '[No data found]' || child.id.includes('placeholder')
-            })
-            assert.ok(hasPlaceholder, 'Should have placeholder node when no catalogs found')
+            assert.strictEqual(children.length, 1)
+            assert.strictEqual(children[0].resource, NO_DATA_FOUND_MESSAGE)
         })
     })
 
@@ -297,8 +293,7 @@ describe('LakehouseStrategy', function () {
             assert.ok(mockGlueClient.getDatabases.calledTwice)
         })
 
-        // Fails, see #8904
-        it.skip('should treat RedLake catalogs as parent catalogs', async function () {
+        it('should treat RedLake catalogs as parent catalogs', async function () {
             const redLakeCatalog = {
                 CatalogId: 'redlake-catalog',
                 Name: 'redlake-catalog',
@@ -324,11 +319,10 @@ describe('LakehouseStrategy', function () {
 
             const catalogChildren = await catalogNode.getChildren()
             assert.strictEqual(catalogChildren.length, 1)
-            assert.ok(catalogChildren[0].resource === '[No data found]')
+            assert.strictEqual(catalogChildren[0].resource, NO_DATA_FOUND_MESSAGE)
         })
 
-        // Fails, see #8904
-        it.skip('should treat S3Tables catalogs as parent catalogs', async function () {
+        it('should treat S3Tables catalogs as parent catalogs', async function () {
             const s3TablesCatalog = {
                 CatalogId: 's3tables-catalog',
                 Name: 's3tables-catalog',
@@ -354,7 +348,7 @@ describe('LakehouseStrategy', function () {
 
             const catalogChildren = await catalogNode.getChildren()
             assert.strictEqual(catalogChildren.length, 1)
-            assert.ok(catalogChildren[0].resource === '[No data found]')
+            assert.strictEqual(catalogChildren[0].resource, NO_DATA_FOUND_MESSAGE)
         })
     })
 

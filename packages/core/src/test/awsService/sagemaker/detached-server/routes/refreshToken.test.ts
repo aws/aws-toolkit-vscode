@@ -44,8 +44,7 @@ describe('handleRefreshToken', () => {
         assert(ctx.resEnd.calledWith('Failed to save session token'))
     })
 
-    // Fails, see #8904
-    it.skip('responds with 200 if session is saved successfully', async () => {
+    it('responds with 200 if session is saved successfully', async () => {
         ctx.req = {
             url: '/refresh?connection_identifier=abc&request_id=req123&ws_url=wss://ssmmessages.us-west-2.amazonaws.com/v1/data-channel/abc&token=tok123&session=sess123',
         }
@@ -53,7 +52,7 @@ describe('handleRefreshToken', () => {
         await handleRefreshToken(ctx.req as http.IncomingMessage, ctx.res as http.ServerResponse)
 
         assert(ctx.resWriteHead.calledWith(200))
-        assert(ctx.resEnd.calledWith('Reconnection successful. You can close this tab and return to your IDE.'))
+        assert(ctx.resEnd.calledWith('Session token refreshed successfully'))
         assert(
             ctx.storeStub.setSession.calledWith('abc', 'req123', {
                 sessionId: 'sess123',
