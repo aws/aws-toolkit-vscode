@@ -12,6 +12,7 @@ import { randomUUID } from '../../shared/crypto'
 import { getContext } from '../../shared/vscode/setContext'
 import { assertTelemetry, installFakeClock } from '../testUtil'
 import {
+    DevFetcher,
     NotificationFetcher,
     NotificationsController,
     RemoteFetcher,
@@ -28,6 +29,7 @@ import { HttpResourceFetcher } from '../../shared/resourcefetcher/httpResourceFe
 import { NotificationsNode } from '../../notifications/panelNode'
 import { RuleEngine } from '../../notifications/rules'
 import Sinon from 'sinon'
+import { DevSettings } from '../../shared/settings'
 
 // one test node to use across different tests
 export const panelNode: NotificationsNode = NotificationsNode.instance
@@ -554,6 +556,50 @@ describe('RemoteFetcher', function () {
         // We hit timeout so the last error will be thrown
         await fetcher
     })
+
+    const prodUrl = 'https://idetoolkits-hostedfiles.amazonaws.com/Notifications/VSCode'
+    const overrides = {
+        notificationsStartup: 'https://example.com/startup.json',
+        notificationsEmergency: 'https://example.com/emergency.json',
+    }
+
+    async function getFetchedUrls(fetcher: RemoteFetcher, httpStub: Sinon.SinonStub) {
+        await fetcher.fetch('startUp')
+        await fetcher.fetch('emergency')
+
+        return httpStub.thisValues.map((f: any) => f.url)
+    }
+
+    function stubEndpoints(endpoints: Record<string, string>) {
+        sandbox.stub(DevSettings.instance, 'get').returns(endpoints)
+
+        return sandbox
+            .stub(HttpResourceFetcher.prototype, 'getNewETagContent')
+            .resolves({ content: undefined, eTag: '' })
+    }
+
+    for (const [name, createFetcher] of [
+        ['RemoteFetcher', () => new RemoteFetcher()],
+        ['DevFetcher', () => new DevFetcher()],
+    ] as const) {
+        it(`${name} uses the production endpoints by default`, async function () {
+            const httpStub = stubEndpoints({})
+
+            assert.deepStrictEqual(await getFetchedUrls(createFetcher(), httpStub), [
+                `${prodUrl}/startup/1.x.json`,
+                `${prodUrl}/emergency/1.x.json`,
+            ])
+        })
+
+        it(`${name} uses the endpoints from aws.dev.endpoints`, async function () {
+            const httpStub = stubEndpoints(overrides)
+
+            assert.deepStrictEqual(await getFetchedUrls(createFetcher(), httpStub), [
+                overrides.notificationsStartup,
+                overrides.notificationsEmergency,
+            ])
+        })
+    }
 })
 
 function getValidTestNotification(id: string): ToolkitNotification {
