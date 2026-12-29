@@ -63,7 +63,7 @@ describe('Notifications Rendering', function () {
         const testWindow = getTestWindow()
         const notification = getModalNotification()
 
-        onModalNotification(testWindow, (message) => {
+        const modal = onModalNotification(testWindow, (message) => {
             const expectedButtons =
                 notification.uiRenderInstructions.actions?.map((actions) => actions.displayText['en-US']) ?? []
             for (const buttonText of expectedButtons) {
@@ -75,6 +75,7 @@ describe('Notifications Rendering', function () {
         })
 
         await panelNode.onReceiveNotifications([notification])
+        modal.assertShown()
     })
 
     // test on-lick behaviors
@@ -91,7 +92,7 @@ describe('Notifications Rendering', function () {
     // test modal buttons behavior
     it('executes updateAndReload type button', async function () {
         const testWindow = getTestWindow()
-        onModalNotification(testWindow, (message) => {
+        const modal = onModalNotification(testWindow, (message) => {
             // Simulate user clicking update and reload type
             message.selectItem('Update and Reload')
         })
@@ -111,43 +112,52 @@ describe('Notifications Rendering', function () {
         assert.ok(excuteCommandStub.calledWith('workbench.extensions.installExtension', 'aws.toolkit.fake.extension'))
         assert.ok(excuteCommandStub.calledWith('workbench.action.reloadWindow'))
         assert.ok(telemetrySpy.calledOnce)
+        modal.assertShown()
     })
 
     it('executes openUrl type button', async function () {
         const testWindow = getTestWindow()
-        onModalNotification(testWindow, (message) => {
+        const modal = onModalNotification(testWindow, (message) => {
             // Simulate user clicking open URL type
             message.selectItem('Proceed to Wiki')
         })
         const notification = getModalNotification()
         await verifyOpenExternalUrl(notification)
+        modal.assertShown()
     })
 
     it('executes openTextDocument type button', async function () {
         const testWindow = getTestWindow()
-        onModalNotification(testWindow, (message) => {
+        const modal = onModalNotification(testWindow, (message) => {
             // Simulate user clicking open txt type
             message.selectItem('Read More')
         })
         const notification = getModalNotification()
         await verifyTxtNotification(notification)
+        modal.assertShown()
     })
 })
 
 /**
- * Handles only the modal of {@link getModalNotification}. Other messages, such as errors from language clients
- * still running from earlier tests, are left alone.
+ * Handles only the modal of {@link getModalNotification}, recognized by its text. Other messages, such as errors
+ * from language servers started when the extension activates, are left alone. Call `assertShown()` at the end of
+ * the test, so it fails if the modal never appeared.
  */
 function onModalNotification(
     testWindow: ReturnType<typeof getTestWindow>,
     handler: (message: ShownMessage) => void
-): vscode.Disposable {
-    const buttons = getModalNotification().uiRenderInstructions.actions?.map((a) => a.displayText['en-US']) ?? []
-    return testWindow.onDidShowMessage((message) => {
-        if (buttons.every((b) => message.items.some((item) => item.title === b))) {
+): { assertShown(): void } {
+    const content = getModalNotification().uiRenderInstructions.content['en-US']
+    let shown = false
+    testWindow.onDidShowMessage((message) => {
+        if (message.modal && message.message === content.title && message.detail === content.description) {
+            shown = true
             handler(message)
         }
     })
+    return {
+        assertShown: () => assert.ok(shown, `modal "${content.title}" was not shown`),
+    }
 }
 
 // generate test notifications
