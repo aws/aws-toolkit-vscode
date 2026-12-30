@@ -5,7 +5,5 @@
     ],
     "json.schemas": [],
     "editor.tabSize": 4,
-    // With AI features on, VS Code 1.151 opens the enclosing repository in the Git extension, whose recursive
-    // watch of the whole checkout stops file events from reaching watchers in this workspace.
     "chat.disableAIFeatures": true
 }
