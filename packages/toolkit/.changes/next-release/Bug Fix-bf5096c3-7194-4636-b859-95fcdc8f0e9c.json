@@ -1,4 +1,4 @@
 {
     "type": "Bug Fix",
-    "description": "CloudFormation: On editor versions too old for the CloudFormation language server, the Toolkit says the editor needs updating, with a \"Don't Show Again\" option, instead of showing startup errors, and no longer re-downloads the server at each start"
+    "description": "CloudFormation: On editor versions too old for the CloudFormation language server, the CloudFormation view explains that the editor needs updating, instead of startup errors being shown, and the server is no longer re-downloaded at each start"
 }

@@ -30,6 +30,7 @@ export type contextKey =
     | 'aws.stepFunctions.isWorkflowStudioFocused'
     | 'aws.cloudformation.stacks.diffVisible'
     | 'aws.cloudformation.stackSelected'
+    | 'aws.cloudformation.unsupportedRuntime'
     | 'aws.cloudformation.changeSetMode'
     | 'aws.cloudformation.loadingStacks'
     | 'aws.cloudformation.loadingResources'

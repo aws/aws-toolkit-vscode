@@ -207,6 +207,7 @@
     "AWS.command.submitFeedback": "Send Feedback...",
     "AWS.command.downloadSchemaItemCode": "Download Code Bindings",
     "AWS.command.viewLogs": "View Logs",
+    "AWS.cloudformation.unsupportedRuntime": "CloudFormation features need a newer version of your editor. Its built-in Node.js is older than the CloudFormation language server supports.\n[View Logs](command:aws.toolkit.viewLogs)",
     "AWS.command.cloudWatchLogs.searchLogGroup": "Search Log Group",
     "AWS.command.cloudWatchLogs.tailLogGroup": "Tail Log Group",
     "AWS.command.sam.newTemplate": "Create new SAM Template",

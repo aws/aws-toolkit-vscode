@@ -252,10 +252,6 @@
                         "ssoCacheError": {
                             "type": "boolean",
                             "default": false
-                        },
-                        "cloudFormationUnsupportedRuntime": {
-                            "type": "boolean",
-                            "default": false
                         }
                     },
                     "additionalProperties": false
@@ -992,6 +988,11 @@
             ]
         },
         "viewsWelcome": [
+            {
+                "view": "aws.cloudformation",
+                "when": "aws.cloudformation.unsupportedRuntime",
+                "contents": "%AWS.cloudformation.unsupportedRuntime%"
+            },
             {
                 "view": "aws.appBuilderForFileExplorer",
                 "when": "!aws.isWebExtHost",

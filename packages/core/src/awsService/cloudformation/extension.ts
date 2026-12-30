@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ExtensionContext, window, languages, commands, Disposable, env } from 'vscode'
+import { ExtensionContext, window, languages, commands, Disposable } from 'vscode'
 import { LanguageClient, LanguageClientOptions } from 'vscode-languageclient/node'
 import {
     formatMessage,
@@ -16,9 +16,7 @@ import {
 } from './utils'
 import globals from '../../shared/extensionGlobals'
 import { extensionVersion, getServiceEnvVarConfig } from '../../shared/vscode/env'
-import { DevSettings, ToolkitPromptSettings } from '../../shared/settings'
-import * as localizedText from '../../shared/localizedText'
-import { getIdeType } from '../../shared/extensionUtilities'
+import { DevSettings } from '../../shared/settings'
 import {
     deployTemplateCommand,
     rerunValidateAndDeployCommand,
@@ -388,7 +386,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
     } catch (err) {
         getLogger('awsCfnLsp').error(ToolkitError.chain(err, 'CloudFormation language server failed to start'))
         if (err instanceof ToolkitError && err.code === unsupportedNodeCode) {
-            void showUnsupportedRuntimeMessage(startupFailureMessage(err)!)
+            await showUnsupportedRuntimeView(context)
             return
         }
         const message = startupFailureMessage(err)
@@ -398,30 +396,24 @@ export async function activate(context: ExtensionContext): Promise<void> {
     }
 }
 
-/**
- * Tells the user that the editor is too old for the language server, offering to update it, unless the user chose
- * "Don't Show Again".
- */
-async function showUnsupportedRuntimeMessage(message: string): Promise<void> {
-    const settings = ToolkitPromptSettings.instance
-    if (!settings.isPromptEnabled('cloudFormationUnsupportedRuntime')) {
-        return
-    }
-    const updateButton = `Update ${env.appName}`
-    // `update.checkForUpdate` is a VS Code command; other editors update differently.
-    const buttons = getIdeType() === 'vscode' ? [updateButton, localizedText.dontShow] : [localizedText.dontShow]
-    const response = await window.showWarningMessage(message, ...buttons)
-    if (response === updateButton) {
-        await commands.executeCommand('update.checkForUpdate')
-    } else if (response === localizedText.dontShow) {
-        await settings.disablePrompt('cloudFormationUnsupportedRuntime')
-    }
-}
-
 export async function deactivate(): Promise<void> {
     try {
         await disposeClientSession()
     } catch (err) {
         getLogger('awsCfnLsp').warn(`Failed to stop CloudFormation language server on deactivate: ${err}`)
     }
+}
+
+/**
+ * Shows the CloudFormation view's welcome content for `aws.cloudformation.unsupportedRuntime` (`viewsWelcome` in
+ * package.json). VS Code shows welcome content only in an empty view with a data provider; a view without one shows
+ * an error.
+ */
+async function showUnsupportedRuntimeView(context: ExtensionContext): Promise<void> {
+    await setContext('aws.cloudformation.unsupportedRuntime', true)
+    context.subscriptions.push(
+        window.createTreeView('aws.cloudformation', {
+            treeDataProvider: { getTreeItem: (item: never) => item, getChildren: () => [] },
+        })
+    )
 }
