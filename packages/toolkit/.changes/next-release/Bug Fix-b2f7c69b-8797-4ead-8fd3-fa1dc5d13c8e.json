@@ -1,4 +1,4 @@
 {
     "type": "Bug Fix",
-    "description": "A language server that exits while starting is reported as a failed start, so the Toolkit retries it or shows an error, instead of treating it as running"
+    "description": "CloudFormation: If the language server exits while starting, the Toolkit retries once and then shows an error, instead of waiting for a server that is no longer running"
 }

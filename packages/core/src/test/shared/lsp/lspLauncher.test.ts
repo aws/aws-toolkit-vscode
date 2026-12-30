@@ -212,7 +212,6 @@ describe('LspLauncher', function () {
         })
 
         it('treats a client whose start() resolved without reaching running as a start failure', async function () {
-            // vscode-languageclient resolves start() with no running client when the server exits during initialize.
             const deadClient = { ...createMockClient(false), isRunning: () => false } as unknown as LanguageClient
             let callCount = 0
             const clientFactory = sandbox.stub().callsFake(async () => {
@@ -227,6 +226,28 @@ describe('LspLauncher', function () {
             assert.notStrictEqual(client, deadClient)
             assert.strictEqual(clientFactory.callCount, 2)
             assert.ok((deadClient.dispose as sinon.SinonStub).calledOnce)
+            assert.ok((config.invalidator.invalidateResolvedInstallation as sinon.SinonStub).calledOnce)
+        })
+
+        it('reports LspStartFailed, caused by LspClientNotRunning, when the retried client is not running either', async function () {
+            const clientFactory = sandbox
+                .stub()
+                .callsFake(
+                    async () => ({ ...createMockClient(false), isRunning: () => false }) as unknown as LanguageClient
+                )
+
+            const launcher = new LspLauncher(createConfig({ clientFactory }))
+
+            await assert.rejects(launcher.start(), (err: any) => {
+                assert.strictEqual(err.code, 'LspStartFailed')
+                const codes: string[] = []
+                for (let e = err; e; e = e.cause) {
+                    codes.push(e.code)
+                }
+                assert.ok(codes.includes('LspClientNotRunning'), `cause chain: ${codes.join(', ')}`)
+                return true
+            })
+            assert.strictEqual(clientFactory.callCount, 2)
         })
 
         it('throws after retry also fails', async function () {
