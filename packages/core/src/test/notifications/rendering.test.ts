@@ -107,7 +107,10 @@ describe('Notifications Rendering', function () {
         await clock.tickAsync(1000)
         clock.uninstall()
 
-        await waitUntil(async () => excuteCommandStub.called, { interval: 5, timeout: 5000 })
+        await waitUntil(async () => excuteCommandStub.calledWith('workbench.action.reloadWindow'), {
+            interval: 5,
+            timeout: 5000,
+        })
 
         assert.ok(excuteCommandStub.calledWith('workbench.extensions.installExtension', 'aws.toolkit.fake.extension'))
         assert.ok(excuteCommandStub.calledWith('workbench.action.reloadWindow'))
