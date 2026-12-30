@@ -6,6 +6,10 @@
 import { ExtensionConfigKey, ExtensionId } from './extensionConfig'
 import { Position } from 'vscode'
 import { isAnonymousClientId } from '../../shared/telemetry/util'
+import * as path from 'path'
+import * as semver from 'semver'
+import { fs } from '../../shared/fs/fs'
+import { ToolkitError } from '../../shared/errors'
 
 export function toString(value: unknown): string {
     if (value === undefined || !['object', 'function'].includes(typeof value)) {
@@ -33,6 +37,8 @@ const installFailureMessages: Record<string, string> = {
     RemoteDownloadFailed: 'Failed to download CloudFormation LSP. Check your network connection.',
     ExtractionFailed: 'Failed to extract CloudFormation LSP.',
     HashIntegrityFailed: 'Downloaded file integrity check failed. The file may be corrupted.',
+    CfnLspUnsupportedNode:
+        'CloudFormation language features require a newer version of VS Code. Update VS Code to use them.',
 }
 
 /** Emitted by `LspLauncher` when the server process could not be started even after a reinstall. */
@@ -200,4 +206,31 @@ function findYamlParameterDescriptionPosition(lines: string[], parameterName: st
  */
 function escapeRegex(str: string): string {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Error code for a server whose declared `engines.node` excludes the extension host's Node.js. */
+export const unsupportedNodeCode = 'CfnLspUnsupportedNode'
+
+/**
+ * Throws if the server at `serverPath` declares an `engines.node` range that `nodeVersion` doesn't satisfy.
+ * The server runs on the extension host's Node.js (`process.execPath`), so a server that needs a newer Node.js
+ * than this VS Code ships crashes while loading. A server without a readable `package.json` next to it (dev or
+ * custom builds) is not checked.
+ */
+export async function assertServerSupportsRuntime(
+    serverPath: string,
+    nodeVersion: string = process.versions.node
+): Promise<void> {
+    let required: unknown
+    try {
+        required = JSON.parse(await fs.readFileText(path.join(path.dirname(serverPath), 'package.json')))?.engines?.node
+    } catch {
+        return
+    }
+    if (typeof required === 'string' && !semver.satisfies(nodeVersion, required)) {
+        throw new ToolkitError(
+            `CloudFormation language server requires Node.js ${required}, but this VS Code runs Node.js ${nodeVersion}`,
+            { code: unsupportedNodeCode }
+        )
+    }
 }

@@ -1,0 +1,4 @@
+{
+    "type": "Bug Fix",
+    "description": "CloudFormation: On VS Code versions whose Node.js is older than the CloudFormation language server requires, the Toolkit now explains that VS Code needs updating, instead of failing to start the server"
+}

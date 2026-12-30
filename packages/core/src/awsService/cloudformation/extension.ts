@@ -5,7 +5,14 @@
 
 import { ExtensionContext, window, languages, commands, Disposable } from 'vscode'
 import { LanguageClient, LanguageClientOptions } from 'vscode-languageclient/node'
-import { formatMessage, toString, startupFailureMessage, clientIdForInitialization } from './utils'
+import {
+    formatMessage,
+    toString,
+    startupFailureMessage,
+    clientIdForInitialization,
+    assertServerSupportsRuntime,
+    unsupportedNodeCode,
+} from './utils'
 import globals from '../../shared/extensionGlobals'
 import { extensionVersion, getServiceEnvVarConfig } from '../../shared/vscode/env'
 import { DevSettings } from '../../shared/settings'
@@ -102,6 +109,7 @@ function createClientFactory(
             throw new Error(`CloudFormation LSP ${serverPath} not found`)
         }
         getLogger('awsCfnLsp').info(`Found CloudFormation LSP executable: ${serverPath}`)
+        await assertServerSupportsRuntime(serverPath)
 
         const clientOptions: LanguageClientOptions = {
             documentSelector: CfnDocumentSelector,
@@ -159,6 +167,8 @@ async function startClient(context: ExtensionContext): Promise<void> {
         resolver: serverProvider,
         invalidator: serverProvider,
         clientFactory,
+        // Reinstalling cannot fix a Node.js runtime mismatch.
+        shouldRepair: (error) => !(error instanceof ToolkitError && error.code === unsupportedNodeCode),
         onError: (error, message) => {
             void window.showErrorMessage(formatMessage(`${toString(message)} - ${toString(error)}`))
         },

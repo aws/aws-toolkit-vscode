@@ -4,7 +4,13 @@
  */
 
 import assert from 'assert'
-import { clientIdForInitialization, startupFailureMessage } from '../../../awsService/cloudformation/utils'
+import {
+    assertServerSupportsRuntime,
+    clientIdForInitialization,
+    startupFailureMessage,
+    unsupportedNodeCode,
+} from '../../../awsService/cloudformation/utils'
+import { TestFolder } from '../../testUtil'
 import { nilClientId, telemetryDisabledClientId, testClientId } from '../../../shared/telemetry/util'
 
 describe('CloudFormation startupFailureMessage', function () {
@@ -14,6 +20,7 @@ describe('CloudFormation startupFailureMessage', function () {
         ['RemoteDownloadFailed', 'Failed to download CloudFormation LSP'],
         ['ExtractionFailed', 'Failed to extract CloudFormation LSP'],
         ['HashIntegrityFailed', 'Downloaded file integrity check failed'],
+        ['CfnLspUnsupportedNode', 'require a newer version of VS Code'],
     ] as const
 
     for (const [code, expected] of cases) {
@@ -62,4 +69,41 @@ describe('CloudFormation clientIdForInitialization', function () {
             assert.strictEqual(clientIdForInitialization(true, placeholder), undefined)
         })
     }
+})
+
+describe('CloudFormation assertServerSupportsRuntime', function () {
+    let folder: TestFolder
+    let serverPath: string
+
+    beforeEach(async function () {
+        folder = await TestFolder.create()
+        serverPath = await folder.write('cfn-lsp-server-standalone.js', '')
+    })
+
+    it('rejects a Node.js version outside the server engines.node range', async function () {
+        await folder.write('package.json', JSON.stringify({ engines: { node: '>=20' } }))
+
+        await assert.rejects(assertServerSupportsRuntime(serverPath, '18.15.0'), (err: any) => {
+            assert.strictEqual(err.code, unsupportedNodeCode)
+            assert.ok(err.message.includes('>=20'))
+            assert.ok(err.message.includes('18.15.0'))
+            return true
+        })
+    })
+
+    it('accepts a Node.js version inside the range', async function () {
+        await folder.write('package.json', JSON.stringify({ engines: { node: '>=20' } }))
+
+        await assertServerSupportsRuntime(serverPath, '20.18.0')
+    })
+
+    it('accepts a server whose package.json declares no engines.node', async function () {
+        await folder.write('package.json', JSON.stringify({ name: 'server' }))
+
+        await assertServerSupportsRuntime(serverPath, '18.15.0')
+    })
+
+    it('accepts a server without a package.json', async function () {
+        await assertServerSupportsRuntime(serverPath, '18.15.0')
+    })
 })
