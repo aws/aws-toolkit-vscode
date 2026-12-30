@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "SAM: debugging an API Gateway (`target: api`) launch configuration could fail with \"Local API failed to respond\" while `sam local start-api` was still starting"
+}
