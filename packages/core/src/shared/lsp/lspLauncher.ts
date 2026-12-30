@@ -108,6 +108,14 @@ export class LspLauncher implements Disposable {
                 errorHandler: this.lifecycle.createErrorHandler(),
             })
             await candidate.start()
+            // vscode-languageclient's start() can resolve without a running client when the server exits
+            // during `initialize` (its close handler clears the pending start promise). Don't report success.
+            if (!candidate.isRunning()) {
+                throw new ToolkitError(
+                    `${this.config.name}: language server exited during initialization (client state: ${candidate.state})`,
+                    { code: 'LspClientNotRunning' }
+                )
+            }
             return candidate
         } catch (err) {
             if (candidate) {

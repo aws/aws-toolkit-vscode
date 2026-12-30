@@ -1,0 +1,4 @@
+{
+    "type": "Bug Fix",
+    "description": "A language server that exits while starting is reported as a failed start, so the Toolkit retries it or shows an error, instead of treating it as running"
+}
