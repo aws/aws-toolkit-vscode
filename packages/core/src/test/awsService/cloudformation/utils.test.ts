@@ -6,10 +6,12 @@
 import assert from 'assert'
 import {
     assertServerSupportsRuntime,
+    canRepairStartFailure,
     clientIdForInitialization,
     startupFailureMessage,
     unsupportedNodeCode,
 } from '../../../awsService/cloudformation/utils'
+import { ToolkitError } from '../../../shared/errors'
 import { TestFolder } from '../../testUtil'
 import { nilClientId, telemetryDisabledClientId, testClientId } from '../../../shared/telemetry/util'
 
@@ -20,7 +22,7 @@ describe('CloudFormation startupFailureMessage', function () {
         ['RemoteDownloadFailed', 'Failed to download CloudFormation LSP'],
         ['ExtractionFailed', 'Failed to extract CloudFormation LSP'],
         ['HashIntegrityFailed', 'Downloaded file integrity check failed'],
-        ['CfnLspUnsupportedNode', 'require a newer version of VS Code'],
+        ['CfnLspUnsupportedNode', 'CloudFormation language features require a newer version of'],
     ] as const
 
     for (const [code, expected] of cases) {
@@ -80,30 +82,79 @@ describe('CloudFormation assertServerSupportsRuntime', function () {
         serverPath = await folder.write('cfn-lsp-server-standalone.js', '')
     })
 
-    it('rejects a Node.js version outside the server engines.node range', async function () {
-        await folder.write('package.json', JSON.stringify({ engines: { node: '>=20' } }))
+    async function writeServerPackageJson(fields: object) {
+        await folder.write('package.json', JSON.stringify({ name: '@aws/cloudformation-languageserver', ...fields }))
+    }
 
-        await assert.rejects(assertServerSupportsRuntime(serverPath, '18.15.0'), (err: any) => {
+    async function assertUnsupported(nodeVersion: string, required: string) {
+        await assert.rejects(assertServerSupportsRuntime(serverPath, nodeVersion), (err: any) => {
             assert.strictEqual(err.code, unsupportedNodeCode)
-            assert.ok(err.message.includes('>=20'))
-            assert.ok(err.message.includes('18.15.0'))
+            assert.ok(err.message.includes(required))
+            assert.ok(err.message.includes(nodeVersion))
             return true
         })
+    }
+
+    it('rejects a Node.js version older than the server engines.node range', async function () {
+        await writeServerPackageJson({ engines: { node: '>=20' } })
+        await assertUnsupported('18.15.0', '>=20')
     })
 
     it('accepts a Node.js version inside the range', async function () {
-        await folder.write('package.json', JSON.stringify({ engines: { node: '>=20' } }))
-
+        await writeServerPackageJson({ engines: { node: '>=20' } })
         await assertServerSupportsRuntime(serverPath, '20.18.0')
     })
 
-    it('accepts a server whose package.json declares no engines.node', async function () {
-        await folder.write('package.json', JSON.stringify({ name: 'server' }))
+    it('handles an || range', async function () {
+        await writeServerPackageJson({ engines: { node: '^18.19.0 || >=20' } })
+        await assertUnsupported('18.15.0', '^18.19.0 || >=20')
+        await assertServerSupportsRuntime(serverPath, '18.20.8')
+        await assertServerSupportsRuntime(serverPath, '22.0.0')
+    })
 
+    it('accepts a prerelease Node.js version inside the range', async function () {
+        await writeServerPackageJson({ engines: { node: '>=20' } })
+        await assertServerSupportsRuntime(serverPath, '22.0.0-pre')
+    })
+
+    it('accepts a Node.js version newer than the range', async function () {
+        await writeServerPackageJson({ engines: { node: '>=20 <23' } })
+        await assertServerSupportsRuntime(serverPath, '24.24.0')
+    })
+
+    for (const [label, fields] of [
+        ['no engines.node', { engines: {} }],
+        ['a non-string engines.node', { engines: { node: 20 } }],
+        ['a range semver cannot parse', { engines: { node: 'latest' } }],
+    ] as const) {
+        it(`accepts a server whose package.json has ${label}`, async function () {
+            await writeServerPackageJson(fields)
+            await assertServerSupportsRuntime(serverPath, '18.15.0')
+        })
+    }
+
+    it('ignores a package.json of another package', async function () {
+        await folder.write('package.json', JSON.stringify({ name: 'other', engines: { node: '>=20' } }))
+        await assertServerSupportsRuntime(serverPath, '18.15.0')
+    })
+
+    it('ignores a package.json that is not valid JSON', async function () {
+        await folder.write('package.json', '{ not json')
         await assertServerSupportsRuntime(serverPath, '18.15.0')
     })
 
     it('accepts a server without a package.json', async function () {
         await assertServerSupportsRuntime(serverPath, '18.15.0')
+    })
+})
+
+describe('CloudFormation canRepairStartFailure', function () {
+    it('does not repair an unsupported Node.js', function () {
+        assert.strictEqual(canRepairStartFailure(new ToolkitError('old', { code: unsupportedNodeCode })), false)
+    })
+
+    it('repairs other start failures', function () {
+        assert.strictEqual(canRepairStartFailure(new Error('start failed')), true)
+        assert.strictEqual(canRepairStartFailure(new ToolkitError('x', { code: 'ExtractionFailed' })), true)
     })
 })

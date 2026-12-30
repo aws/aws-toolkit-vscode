@@ -41,7 +41,8 @@ export const toolkitSettings = {
         "remoteConnected": {},
         "codeCatalystConnectionExpired": {},
         "minIdeVersion": {},
-        "ssoCacheError": {}
+        "ssoCacheError": {},
+        "cloudFormationUnsupportedRuntime": {}
     },
     "aws.experiments": {
         "jsonResourceModification": {},

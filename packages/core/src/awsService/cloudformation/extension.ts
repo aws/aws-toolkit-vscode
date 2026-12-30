@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ExtensionContext, window, languages, commands, Disposable } from 'vscode'
+import { ExtensionContext, window, languages, commands, Disposable, env } from 'vscode'
 import { LanguageClient, LanguageClientOptions } from 'vscode-languageclient/node'
 import {
     formatMessage,
@@ -11,11 +11,14 @@ import {
     startupFailureMessage,
     clientIdForInitialization,
     assertServerSupportsRuntime,
+    canRepairStartFailure,
     unsupportedNodeCode,
 } from './utils'
 import globals from '../../shared/extensionGlobals'
 import { extensionVersion, getServiceEnvVarConfig } from '../../shared/vscode/env'
-import { DevSettings } from '../../shared/settings'
+import { DevSettings, ToolkitPromptSettings } from '../../shared/settings'
+import * as localizedText from '../../shared/localizedText'
+import { getIdeType } from '../../shared/extensionUtilities'
 import {
     deployTemplateCommand,
     rerunValidateAndDeployCommand,
@@ -167,8 +170,7 @@ async function startClient(context: ExtensionContext): Promise<void> {
         resolver: serverProvider,
         invalidator: serverProvider,
         clientFactory,
-        // Reinstalling cannot fix a Node.js runtime mismatch.
-        shouldRepair: (error) => !(error instanceof ToolkitError && error.code === unsupportedNodeCode),
+        shouldRepair: canRepairStartFailure,
         onError: (error, message) => {
             void window.showErrorMessage(formatMessage(`${toString(message)} - ${toString(error)}`))
         },
@@ -371,7 +373,8 @@ export async function activate(context: ExtensionContext): Promise<void> {
                 await restartClient(context)
             } catch (error) {
                 void window.showErrorMessage(
-                    formatMessage(`Failed to restart CloudFormation language server: ${toString(error)}`)
+                    startupFailureMessage(error) ??
+                        formatMessage(`Failed to restart CloudFormation language server: ${toString(error)}`)
                 )
             }
         }),
@@ -384,10 +387,34 @@ export async function activate(context: ExtensionContext): Promise<void> {
         await startClient(context)
     } catch (err) {
         getLogger('awsCfnLsp').error(ToolkitError.chain(err, 'CloudFormation language server failed to start'))
+        if (err instanceof ToolkitError && err.code === unsupportedNodeCode) {
+            void showUnsupportedRuntimeMessage(startupFailureMessage(err)!)
+            return
+        }
         const message = startupFailureMessage(err)
         if (message) {
             void window.showErrorMessage(message)
         }
+    }
+}
+
+/**
+ * Tells the user that the editor is too old for the language server, offering to update it, unless the user chose
+ * "Don't Show Again".
+ */
+async function showUnsupportedRuntimeMessage(message: string): Promise<void> {
+    const settings = ToolkitPromptSettings.instance
+    if (!settings.isPromptEnabled('cloudFormationUnsupportedRuntime')) {
+        return
+    }
+    const updateButton = `Update ${env.appName}`
+    // `update.checkForUpdate` is a VS Code command; other editors update differently.
+    const buttons = getIdeType() === 'vscode' ? [updateButton, localizedText.dontShow] : [localizedText.dontShow]
+    const response = await window.showWarningMessage(message, ...buttons)
+    if (response === updateButton) {
+        await commands.executeCommand('update.checkForUpdate')
+    } else if (response === localizedText.dontShow) {
+        await settings.disablePrompt('cloudFormationUnsupportedRuntime')
     }
 }
 

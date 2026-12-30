@@ -252,6 +252,10 @@
                         "ssoCacheError": {
                             "type": "boolean",
                             "default": false
+                        },
+                        "cloudFormationUnsupportedRuntime": {
+                            "type": "boolean",
+                            "default": false
                         }
                     },
                     "additionalProperties": false

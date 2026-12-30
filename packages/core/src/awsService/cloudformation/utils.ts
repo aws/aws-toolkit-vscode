@@ -4,12 +4,13 @@
  */
 
 import { ExtensionConfigKey, ExtensionId } from './extensionConfig'
-import { Position } from 'vscode'
+import { Position, env } from 'vscode'
 import { isAnonymousClientId } from '../../shared/telemetry/util'
 import * as path from 'path'
 import * as semver from 'semver'
 import { fs } from '../../shared/fs/fs'
 import { ToolkitError } from '../../shared/errors'
+import { getLogger } from '../../shared/logger/logger'
 
 export function toString(value: unknown): string {
     if (value === undefined || !['object', 'function'].includes(typeof value)) {
@@ -31,14 +32,13 @@ export function clientIdForInitialization(telemetryEnabled: boolean, clientId: s
     return telemetryEnabled && !isAnonymousClientId(clientId) ? clientId : undefined
 }
 
-const installFailureMessages: Record<string, string> = {
+/** Startup errors that identify a cause the user can act on, by error code. */
+const actionableStartupMessages: Record<string, string> = {
     ManifestFetchFailed: 'Failed to fetch CloudFormation LSP manifest. Check your network connection.',
     NoCompatibleVersion: 'No compatible CloudFormation LSP version found for your platform.',
     RemoteDownloadFailed: 'Failed to download CloudFormation LSP. Check your network connection.',
     ExtractionFailed: 'Failed to extract CloudFormation LSP.',
     HashIntegrityFailed: 'Downloaded file integrity check failed. The file may be corrupted.',
-    CfnLspUnsupportedNode:
-        'CloudFormation language features require a newer version of VS Code. Update VS Code to use them.',
 }
 
 /** Emitted by `LspLauncher` when the server process could not be started even after a reinstall. */
@@ -46,19 +46,34 @@ const startFailedCode = 'LspStartFailed'
 const startFailedMessage = 'CloudFormation language server failed to start. See the AWS Toolkit logs for details.'
 
 /**
- * Maps a startup error to a user-facing message. Install errors (which identify a cause the user can
- * act on) take precedence over the generic process-start failure anywhere in the `cause` chain.
+ * Maps a startup error to a user-facing message. Errors that identify a cause the user can act on (an unsupported
+ * Node.js, or an install error) take precedence over the generic process-start failure anywhere in the `cause` chain.
  */
 export function startupFailureMessage(error: unknown): string | undefined {
     const codes = collectErrorCodes(error)
-    const installCode = codes.find((code) => code in installFailureMessages)
-    if (installCode) {
-        return formatMessage(installFailureMessages[installCode])
+    if (codes.includes(unsupportedNodeCode)) {
+        return unsupportedRuntimeMessage()
+    }
+    const actionableCode = codes.find((code) => code in actionableStartupMessages)
+    if (actionableCode) {
+        return formatMessage(actionableStartupMessages[actionableCode])
     }
     if (codes.includes(startFailedCode)) {
         return formatMessage(startFailedMessage)
     }
     return undefined
+}
+
+/** Message for an editor whose Node.js is older than the CloudFormation language server needs. */
+export function unsupportedRuntimeMessage(): string {
+    return formatMessage(
+        `CloudFormation language features require a newer version of ${env.appName}. Update ${env.appName} to use them.`
+    )
+}
+
+/** Whether reinstalling the server could fix `error`. A Node.js runtime mismatch can't be fixed that way. */
+export function canRepairStartFailure(error: unknown): boolean {
+    return !(error instanceof ToolkitError && error.code === unsupportedNodeCode)
 }
 
 function collectErrorCodes(error: unknown): string[] {
@@ -208,29 +223,53 @@ function escapeRegex(str: string): string {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Error code for a server whose declared `engines.node` excludes the extension host's Node.js. */
+/** Error code for a server whose declared `engines.node` needs a newer Node.js than the extension host runs. */
 export const unsupportedNodeCode = 'CfnLspUnsupportedNode'
 
+/** `name` in the CloudFormation language server's `package.json`. */
+const serverPackageName = '@aws/cloudformation-languageserver'
+
 /**
- * Throws if the server at `serverPath` declares an `engines.node` range that `nodeVersion` doesn't satisfy.
- * The server runs on the extension host's Node.js (`process.execPath`), so a server that needs a newer Node.js
- * than this VS Code ships crashes while loading. A server without a readable `package.json` next to it (dev or
- * custom builds) is not checked.
+ * Throws if the server at `serverPath` needs a newer Node.js than `nodeVersion`, per the `engines.node` range in
+ * the server's `package.json`. The server runs on the extension host's Node.js (`process.execPath`), so such a
+ * server crashes while loading.
+ *
+ * Doesn't throw, so the server is started, when the requirement can't be determined: no readable
+ * `package.json` next to the server (dev or custom builds), a `package.json` of another package, no `engines.node`,
+ * or a range semver can't parse. Also doesn't throw when `nodeVersion` is outside the range because it is newer.
  */
 export async function assertServerSupportsRuntime(
     serverPath: string,
     nodeVersion: string = process.versions.node
 ): Promise<void> {
-    let required: unknown
+    const logger = getLogger('awsCfnLsp')
+    const packageJsonPath = path.join(path.dirname(serverPath), 'package.json')
+    let packageJson: any
     try {
-        required = JSON.parse(await fs.readFileText(path.join(path.dirname(serverPath), 'package.json')))?.engines?.node
-    } catch {
+        packageJson = JSON.parse(await fs.readFileText(packageJsonPath))
+    } catch (err) {
+        logger.debug(`Not checking the Node.js version: cannot read ${packageJsonPath}: ${err}`)
         return
     }
-    if (typeof required === 'string' && !semver.satisfies(nodeVersion, required)) {
-        throw new ToolkitError(
-            `CloudFormation language server requires Node.js ${required}, but this VS Code runs Node.js ${nodeVersion}`,
-            { code: unsupportedNodeCode }
-        )
+    if (packageJson?.name !== serverPackageName) {
+        logger.debug(`Not checking the Node.js version: ${packageJsonPath} is not ${serverPackageName}`)
+        return
     }
+    const required = packageJson.engines?.node
+    if (typeof required !== 'string' || semver.validRange(required) === null) {
+        logger.debug('Not checking the Node.js version: unusable engines.node %O', required)
+        return
+    }
+    const options = { includePrerelease: true }
+    if (semver.satisfies(nodeVersion, required, options)) {
+        return
+    }
+    if (!semver.ltr(nodeVersion, required, options)) {
+        logger.warn(`Node.js ${nodeVersion} is newer than the language server declares (${required}); starting it`)
+        return
+    }
+    throw new ToolkitError(
+        `CloudFormation language server requires Node.js ${required}, but this editor runs Node.js ${nodeVersion}`,
+        { code: unsupportedNodeCode }
+    )
 }
