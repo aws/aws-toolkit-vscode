@@ -18,7 +18,19 @@ import { handleRefreshToken } from '../../../awsService/sagemaker/detached-serve
 // Import types only, actual functions will be dynamically imported
 import type { openRemoteConnect as openRemoteConnectStatic } from '../../../awsService/sagemaker/commands'
 
+const commandsModulePath = require.resolve('../../../awsService/sagemaker/commands')
+
+/**
+ * Loads a new instance of the commands module. The instance loaded by the extension is put back in
+ * `require.cache` after each test, so other test files that stub the module stub the instance the extension uses.
+ */
+function loadFreshCommandsModule(): typeof import('../../../awsService/sagemaker/commands') {
+    delete require.cache[commandsModulePath]
+    return require(commandsModulePath)
+}
+
 describe('SageMaker Commands', () => {
+    const extensionCommandsModule = require.cache[commandsModulePath]
     let sandbox: sinon.SinonSandbox
     let mockClient: any
     let mockNode: any
@@ -39,10 +51,10 @@ describe('SageMaker Commands', () => {
         sandbox.restore()
         getTestWindow().dispose()
 
-        for (const key of Object.keys(require.cache)) {
-            if (key.includes('awsService/sagemaker/commands')) {
-                delete require.cache[key]
-            }
+        if (extensionCommandsModule) {
+            require.cache[commandsModulePath] = extensionCommandsModule
+        } else {
+            delete require.cache[commandsModulePath]
         }
     })
 
@@ -87,8 +99,7 @@ describe('SageMaker Commands', () => {
             )
             sandbox.replace(require('../../../shared/vscode/env'), 'isRemoteWorkspace', mockIsRemoteWorkspace)
 
-            const freshModule = require('../../../awsService/sagemaker/commands')
-            openRemoteConnect = freshModule.openRemoteConnect
+            openRemoteConnect = loadFreshCommandsModule().openRemoteConnect
         })
 
         describe('handleRunningSpaceWithDisabledAccess', () => {
@@ -492,12 +503,7 @@ describe('SageMaker Commands', () => {
                 sandbox.replace(require('../../../shared/utilities/timeoutUtils'), 'sleep', mockSleep)
                 sandbox.replace(require('../../../shared/extensions/ssh'), 'startVscodeRemote', mockStartVscodeRemote)
 
-                for (const key of Object.keys(require.cache)) {
-                    if (key.includes('awsService/sagemaker/commands')) {
-                        delete require.cache[key]
-                    }
-                }
-                openRemoteConnect = require('../../../awsService/sagemaker/commands').openRemoteConnect
+                openRemoteConnect = loadFreshCommandsModule().openRemoteConnect
             })
 
             it('opens Studio without a requestId and launches the remote after the 302 callback', async () => {
