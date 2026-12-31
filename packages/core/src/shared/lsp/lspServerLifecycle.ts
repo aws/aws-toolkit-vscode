@@ -148,8 +148,11 @@ export class LspServerLifecycleController<T, R = void> {
                 return { action: ErrorAction.Continue }
             },
             closed: () => {
+                // Before initialization the pending launch reports the failure; after it, `onServerStopped`
+                // does. Either way, the client's own notification would be a duplicate.
+                const handled = !this.initialized || this.config.onServerStopped !== undefined
                 this.onServerStopped(false)
-                return { action: CloseAction.DoNotRestart }
+                return { action: CloseAction.DoNotRestart, handled }
             },
         }
     }
