@@ -38,6 +38,12 @@ phases:
             #     fi
             - |
                 {
+                    # The released CloudFormation language server crashes at startup on the Node.js of the minimum
+                    # VS Code (18.15) until https://github.com/aws-cloudformation/cloudformation-languageserver/pull/753
+                    # is released. A server folder without a server keeps the Toolkit from starting it.
+                    if [ "$VSCODE_TEST_VERSION" = 'minimum' ] ; then
+                        export __CLOUDFORMATIONLSP_PATH="$(mktemp -d)"
+                    fi
                     # Ensure that "foo | run_and_report" fails correctly.
                     set -o pipefail
                     . buildspec/shared/common.sh

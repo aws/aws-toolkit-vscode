@@ -108,6 +108,12 @@ export class LspLauncher implements Disposable {
                 errorHandler: this.lifecycle.createErrorHandler(),
             })
             await candidate.start()
+            // start() resolves without a running client when the server exits before start() completes.
+            if (!candidate.isRunning()) {
+                throw new ToolkitError(`${this.config.name}: language server exited while starting`, {
+                    code: 'LspClientNotRunning',
+                })
+            }
             return candidate
         } catch (err) {
             if (candidate) {
