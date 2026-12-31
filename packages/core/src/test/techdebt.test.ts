@@ -10,7 +10,6 @@ import * as env from '../shared/vscode/env'
 // Checks project config and dependencies, to remind us to remove old things
 // when possible.
 describe('tech debt', function () {
-    // @ts-ignore
     function fixByDate(date: string, msg: string) {
         const now = Date.now()
         const cutoffDate = Date.parse(date)
@@ -24,6 +23,13 @@ describe('tech debt', function () {
         assert.ok(
             semver.lt(minVscode, '1.110.0'),
             'Check to see if https://github.com/microsoft/vscode/issues/173861 is resolved. Allows us to remove work done by https://github.com/aws/aws-toolkit-vscode-staging/pull/1214 and part of https://github.com/aws/aws-toolkit-vscode/pull/6664'
+        )
+    })
+
+    it('CloudFormation language server skips on the minimum VS Code', function () {
+        fixByDate(
+            '2027-02-15',
+            'Check if https://github.com/aws-cloudformation/cloudformation-languageserver/pull/753 is released. If it is, remove the minimum VS Code skip in testE2E/cloudformation/lspIntegration.test.ts and the __CLOUDFORMATIONLSP_PATH override in buildspec/linuxTests.yml; otherwise move this date.'
         )
     })
 
