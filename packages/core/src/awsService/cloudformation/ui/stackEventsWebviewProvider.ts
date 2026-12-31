@@ -228,8 +228,16 @@ export class StackEventsWebviewProvider implements WebviewViewProvider, Disposab
 
         for (const [operationId, operationEvents] of operationGroups.entries()) {
             const groupId = `op-${operationId}`
+
+            const hookEvent = operationEvents.find((e) => e.HookType)
+            const parentEvent = { ...operationEvents[0] }
+            if (hookEvent && !parentEvent.HookType) {
+                parentEvent.HookType = hookEvent.HookType
+                parentEvent.HookStatus = hookEvent.HookStatus
+            }
+
             grouped.push({
-                ...operationEvents[0],
+                ...parentEvent,
                 groupId,
                 isParent: true,
             })
@@ -425,6 +433,10 @@ export class StackEventsWebviewProvider implements WebviewViewProvider, Disposab
                         .chevron.expanded {
                             transform: rotate(90deg);
                         }
+                        .hook-name {
+                            cursor: context-menu;
+                            text-decoration: underline dotted;
+                        }
                         .status-complete {
                             color: #3fb950;
                         }
@@ -496,6 +508,24 @@ ${events.map((e) => this.renderEventRow(e, hasHooks)).join('')}
                                 vscode.postMessage({ command: 'toggle', groupId: row.getAttribute('data-group-id') })
                             )
                         }
+                        for (const el of document.querySelectorAll('.hook-name')) {
+                            el.addEventListener('contextmenu', (e) => copyHookName(e, el.dataset.hookName))
+                        }
+                        function copyHookName(e, name) {
+                            e.preventDefault()
+                            const el = e.target
+                            const orig = el.textContent
+                            navigator.clipboard.writeText(name).then(
+                                () => showCopyResult(el, orig, 'Copied'),
+                                () => showCopyResult(el, orig, 'Copy failed')
+                            )
+                        }
+                        function showCopyResult(el, orig, text) {
+                            el.textContent = text
+                            setTimeout(() => {
+                                el.textContent = orig
+                            }, 1000)
+                        }
                     </script>
                 </body>
             </html>`
@@ -503,7 +533,7 @@ ${events.map((e) => this.renderEventRow(e, hasHooks)).join('')}
 
     private renderEventRow(event: GroupedEvent, hasHooks: boolean): string {
         const hookCell = hasHooks
-            ? `<td>${event.HookType ? `${encodeHTML(event.HookType)} (${encodeHTML(event.HookStatus ?? '-')})` : '-'}</td>`
+            ? `<td>${event.HookType ? `<span class="hook-name" data-hook-name="${encodeHTML(event.HookType)}">${encodeHTML(event.HookType)}</span> (${encodeHTML(event.HookStatus ?? '-')})` : '-'}</td>`
             : ''
 
         // Builds the Operation ID cell. The console URL and the displayed id are both

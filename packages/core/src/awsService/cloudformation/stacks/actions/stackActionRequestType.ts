@@ -148,8 +148,17 @@ export type DeploymentEvent = {
     DetailedStatus?: DetailedStatus
 }
 
+export type HookFailure = {
+    typeName: string
+    status?: string
+    reason?: string
+    logicalResourceId?: string
+    failureMode?: string
+}
+
 export type Failable = {
     FailureReason?: string
+    HookFailures?: HookFailure[]
 }
 
 export type DescribeValidationStatusResult = GetStackActionStatusResult &
@@ -237,6 +246,17 @@ export type DescribeChangeSetResult = ChangeSetInfo & {
     stackName: string
     changes?: StackChange[]
     deploymentMode?: DeploymentMode
+    hooks?: ChangeSetHookInfo[]
+    hookStatus?: string
+}
+
+export type ChangeSetHookInfo = {
+    typeName: string
+    invocationPoint?: string
+    failureMode?: string
+    targetName?: string
+    targetType?: string
+    targetAction?: string
 }
 
 export type StackInfo = {

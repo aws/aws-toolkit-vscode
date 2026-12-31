@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { window } from 'vscode'
+import { window, commands } from 'vscode'
 import { LanguageClient } from 'vscode-languageclient/node'
 import { getDeploymentStatus } from '../stacks/actions/stackActionApi'
-import { StackActionPhase, StackActionState } from '../stacks/actions/stackActionRequestType'
+import { StackActionPhase, StackActionState, HookFailure } from '../stacks/actions/stackActionRequestType'
+import { commandKey } from '../utils'
 
 export async function showDeploymentCompletion(
     client: LanguageClient,
@@ -35,8 +36,23 @@ export async function showDeploymentCompletion(
     }
 }
 
-export function showDeploymentSuccess(stackName: string) {
-    void window.showInformationMessage(`Deployment completed successfully for stack '${stackName}'`)
+export function showDeploymentSuccess(stackName: string, hookFailures?: HookFailure[]) {
+    const warnings = hookFailures?.filter((h) => h.failureMode === 'WARN') ?? []
+    if (warnings.length === 0) {
+        void window.showInformationMessage(`Deployment completed successfully for stack '${stackName}'`)
+        return
+    }
+    const names = [...new Set(warnings.map((h) => h.typeName).filter(Boolean))].join(', ')
+    void window
+        .showWarningMessage(
+            `Deployment completed for stack '${stackName}' with warnings from hook(s): ${names}.`,
+            'View Stack Events'
+        )
+        .then((selection) => {
+            if (selection === 'View Stack Events') {
+                void commands.executeCommand(commandKey('stack.events.focus'))
+            }
+        })
 }
 
 export function showChangeSetDeletionSuccess(changeSetName: string, stackName: string) {
@@ -45,8 +61,33 @@ export function showChangeSetDeletionSuccess(changeSetName: string, stackName: s
     )
 }
 
-export function showDeploymentFailure(stackName: string, failureReason: string) {
-    void window.showErrorMessage(`Deployment failed for stack '${stackName}' with reason: ${failureReason}`)
+export function showDeploymentFailure(stackName: string, failureReason: string, hookFailures?: HookFailure[]) {
+    showHookAwareFailure('Deployment', stackName, failureReason, hookFailures)
+}
+
+function showHookAwareFailure(
+    operation: string,
+    stackName: string,
+    failureReason: string,
+    hookFailures?: HookFailure[]
+) {
+    const blocking = hookFailures?.filter((h) => h.failureMode !== 'WARN') ?? []
+    if (blocking.length > 0) {
+        const names = [...new Set(blocking.map((h) => h.typeName).filter(Boolean))].join(', ')
+        const reasonSuffix = failureReason && failureReason !== 'UNKNOWN' ? ` ${failureReason}` : ''
+        void window
+            .showErrorMessage(
+                `${operation} of stack '${stackName}' was blocked by hook(s): ${names}.${reasonSuffix}`,
+                'View Hooks'
+            )
+            .then((selection) => {
+                if (selection === 'View Hooks') {
+                    void commands.executeCommand('aws.cloudformation.focus')
+                }
+            })
+        return
+    }
+    void window.showErrorMessage(`${operation} failed for stack '${stackName}' with reason: ${failureReason}`)
 }
 
 export function showChangeSetDeletionFailure(changeSetName: string, stackName: string, failureReason: string) {
@@ -63,8 +104,8 @@ export function showValidationSuccess(stackName: string) {
     void window.showInformationMessage(`Validation completed successfully for stack '${stackName}'`)
 }
 
-export function showValidationFailure(stackName: string, failureReason: string) {
-    void window.showErrorMessage(`Validation failed for stack '${stackName}' with reason: ${failureReason}`)
+export function showValidationFailure(stackName: string, failureReason: string, hookFailures?: HookFailure[]) {
+    showHookAwareFailure('Validation', stackName, failureReason, hookFailures)
 }
 
 export function showDeploymentStarted(stackName: string) {
