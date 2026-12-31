@@ -28,6 +28,7 @@ import { HttpResourceFetcher } from '../../../shared/resourcefetcher/node/httpRe
 import { SamCliInfoInvocation } from '../../../shared/sam/cli/samCliInfo'
 import type { ToolId } from '../../../shared/telemetry/telemetry'
 import { CodeScansState } from '../../../codewhisperer'
+import * as downloadPatterns from '../../../shared/utilities/downloadPatterns'
 
 interface TestScenario {
     toolID: AwsClis
@@ -226,12 +227,25 @@ describe('AppBuilder Walkthrough', function () {
                 it('download serverlessland proj', async function () {
                     const config = vscode.workspace.getConfiguration('aws.samcli')
                     await config.update('enableCodeLenses', false, vscode.ConfigurationTarget.Global)
-                    // When
-                    await genWalkthroughProject('API', workspaceUri, 'python')
-                    // Then template should be overwritten
-                    assert.equal(await fs.exists(vscode.Uri.joinPath(workspaceUri, 'template.yaml')), true)
-                    assert.notEqual(await fs.readFileText(vscode.Uri.joinPath(workspaceUri, 'template.yaml')), prevInfo)
-                    await config.update('enableCodeLenses', true, vscode.ConfigurationTarget.Global)
+                    const getPatternStub = sinon
+                        .stub(downloadPatterns, 'getPattern')
+                        .callsFake(async (_owner, _repo, _asset, outputDir) => {
+                            await fs.writeFile(vscode.Uri.joinPath(outputDir, 'template.yaml'), 'Resources: {}')
+                        })
+                    try {
+                        // When
+                        await genWalkthroughProject('API', workspaceUri, 'python')
+                        // Then template should be overwritten
+                        assert.ok(getPatternStub.calledOnce)
+                        assert.equal(await fs.exists(vscode.Uri.joinPath(workspaceUri, 'template.yaml')), true)
+                        assert.notEqual(
+                            await fs.readFileText(vscode.Uri.joinPath(workspaceUri, 'template.yaml')),
+                            prevInfo
+                        )
+                    } finally {
+                        getPatternStub.restore()
+                        await config.update('enableCodeLenses', true, vscode.ConfigurationTarget.Global)
+                    }
                 })
             })
 
