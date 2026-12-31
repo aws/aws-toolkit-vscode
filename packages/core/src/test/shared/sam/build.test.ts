@@ -341,8 +341,11 @@ describe('SAM runBuild', () => {
             assert.strictEqual(1, mockGetSamCliPath.callCount, 'GetSamCliPath')
             assert.strictEqual(1, mockChildProcessClass.callCount, 'ChildProcessClass')
             assert.strictEqual(1, mockGetSpawnEnv.callCount, 'GetSpawnEnv')
-            assert.strictEqual(1, spyRunInterminal.callCount, 'RunInterminal')
-            assert.deepEqual(spyRunInterminal.getCall(0).args, [mockSamBuildChildProcess, 'build'])
+            // Other SAM commands in the extension host can call the module-wide `runInTerminal` during the
+            // test, so only calls with this test's process are counted.
+            const buildCalls = spyRunInterminal.getCalls().filter((c) => c.args[0] === mockSamBuildChildProcess)
+            assert.strictEqual(1, buildCalls.length, 'RunInterminal')
+            assert.deepEqual(buildCalls[0].args, [mockSamBuildChildProcess, 'build'])
         }
 
         it('[entry: command palette] with specify flags should instantiate correct process in terminal', async () => {
@@ -608,8 +611,14 @@ describe('SAM runBuild', () => {
     })
 })
 
-async function runInParallel(samLocation: SamAppLocation): Promise<[SamBuildResult, SamBuildResult]> {
-    return Promise.all([runBuild(new AppNode(samLocation)), delayedRunBuild(samLocation)])
+/** Runs two builds of the same template and waits for both to settle, so neither outlives the test. */
+async function runInParallel(samLocation: SamAppLocation): Promise<SamBuildResult[]> {
+    const results = await Promise.allSettled([runBuild(new AppNode(samLocation)), delayedRunBuild(samLocation)])
+    const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (rejected) {
+        throw rejected.reason
+    }
+    return results.map((r) => (r as PromiseFulfilledResult<SamBuildResult>).value)
 }
 
 // We add a small delay to avoid the unlikely but possible race condition.
