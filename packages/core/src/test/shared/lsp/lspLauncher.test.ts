@@ -30,6 +30,7 @@ describe('LspLauncher', function () {
             start: shouldFailStart ? sandbox.stub().rejects(new Error('start failed')) : sandbox.stub().resolves(),
             stop: sandbox.stub().resolves(),
             dispose: sandbox.stub().resolves(),
+            isRunning: () => true,
         } as unknown as LanguageClient
         return client
     }
@@ -210,6 +211,45 @@ describe('LspLauncher', function () {
             assert.ok((failingClient.dispose as sinon.SinonStub).calledOnce)
         })
 
+        it('treats a client whose start() resolved without reaching running as a start failure', async function () {
+            const deadClient = { ...createMockClient(false), isRunning: () => false } as unknown as LanguageClient
+            let callCount = 0
+            const clientFactory = sandbox.stub().callsFake(async () => {
+                callCount++
+                return callCount === 1 ? deadClient : createMockClient(false)
+            })
+
+            const config = createConfig({ clientFactory })
+            const launcher = new LspLauncher(config)
+            const client = await launcher.start()
+
+            assert.notStrictEqual(client, deadClient)
+            assert.strictEqual(clientFactory.callCount, 2)
+            assert.ok((deadClient.dispose as sinon.SinonStub).calledOnce)
+            assert.ok((config.invalidator.invalidateResolvedInstallation as sinon.SinonStub).calledOnce)
+        })
+
+        it('reports LspStartFailed, caused by LspClientNotRunning, when the retried client is not running either', async function () {
+            const clientFactory = sandbox
+                .stub()
+                .callsFake(
+                    async () => ({ ...createMockClient(false), isRunning: () => false }) as unknown as LanguageClient
+                )
+
+            const launcher = new LspLauncher(createConfig({ clientFactory }))
+
+            await assert.rejects(launcher.start(), (err: any) => {
+                assert.strictEqual(err.code, 'LspStartFailed')
+                const codes: string[] = []
+                for (let e = err; e; e = e.cause) {
+                    codes.push(e.code)
+                }
+                assert.ok(codes.includes('LspClientNotRunning'), `cause chain: ${codes.join(', ')}`)
+                return true
+            })
+            assert.strictEqual(clientFactory.callCount, 2)
+        })
+
         it('throws after retry also fails', async function () {
             const clientFactory = sandbox.stub().callsFake(async () => createMockClient(true))
 
@@ -300,6 +340,7 @@ describe('LspLauncher', function () {
                     await startPromise
                 }),
                 stop: sandbox.stub().resolves(),
+                isRunning: () => true,
             } as unknown as LanguageClient
 
             const clientFactory = sandbox.stub().resolves(client)
@@ -373,6 +414,7 @@ describe('LspLauncher', function () {
                 }),
                 stop: sandbox.stub().resolves(),
                 dispose: sandbox.stub().resolves(),
+                isRunning: () => true,
             } as unknown as LanguageClient
             const clientFactory = sandbox.stub().resolves(client)
             const launcher = new LspLauncher(createConfig({ clientFactory }))

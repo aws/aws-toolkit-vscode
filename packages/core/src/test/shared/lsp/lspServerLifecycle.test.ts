@@ -244,7 +244,25 @@ describe('LspServerLifecycleController', function () {
             const result = await controller.createErrorHandler().closed()
 
             assert.strictEqual(result.action, CloseAction.DoNotRestart)
+            assert.strictEqual(result.handled, true)
             assert.ok(onServerStopped.calledOnce)
+        })
+
+        it('marks a close before initialization as handled, since the pending launch reports it', async function () {
+            const { controller } = createController()
+
+            const result = await controller.createErrorHandler().closed()
+
+            assert.strictEqual(result.handled, true)
+        })
+
+        it('leaves a close after initialization to the client when there is no onServerStopped hook', async function () {
+            const { controller } = createController({ onServerStopped: undefined })
+            controller.onInitialized()
+
+            const result = await controller.createErrorHandler().closed()
+
+            assert.strictEqual(result.handled, false)
         })
     })
 

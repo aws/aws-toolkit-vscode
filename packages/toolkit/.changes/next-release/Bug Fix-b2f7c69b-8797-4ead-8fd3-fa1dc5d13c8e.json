@@ -1,0 +1,4 @@
+{
+    "type": "Bug Fix",
+    "description": "CloudFormation: If the language server exits while starting, the Toolkit retries once and then shows an error, instead of waiting for a server that is no longer running"
+}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ExtensionConfigKey, ExtensionId } from './extensionConfig'
+import { ExtensionConfigKey, ExtensionName } from './extensionConfig'
 import { Position } from 'vscode'
 import { isAnonymousClientId } from '../../shared/telemetry/util'
 
@@ -16,7 +16,7 @@ export function toString(value: unknown): string {
 }
 
 export function formatMessage(message: string): string {
-    return `${ExtensionId}: ${message}`
+    return `${ExtensionName}: ${message}`
 }
 
 /**
@@ -37,7 +37,8 @@ const installFailureMessages: Record<string, string> = {
 
 /** Emitted by `LspLauncher` when the server process could not be started even after a reinstall. */
 const startFailedCode = 'LspStartFailed'
-const startFailedMessage = 'CloudFormation language server failed to start. See the AWS Toolkit logs for details.'
+export const startFailedMessage =
+    'CloudFormation language server failed to start. See the AWS Toolkit logs for details.'
 
 /**
  * Maps a startup error to a user-facing message. Install errors (which identify a cause the user can
