@@ -31,10 +31,15 @@ describe('PredictionTracker', function () {
         // Set a base time for tests
         const startTime = new Date('2025-04-21T12:00:00Z').getTime()
 
-        clock = sandbox.useFakeTimers({
+        // The fake timers replace the globals of the whole extension host. `shouldClearNativeTimers` lets
+        // `clearTimeout` also clear timers that other extensions set before the fake timers were installed.
+        // Sinon passes it through to @sinonjs/fake-timers, but its type definitions don't include it.
+        const clockConfig: Partial<sinon.SinonFakeTimersConfig> & { shouldClearNativeTimers: boolean } = {
             now: startTime,
             shouldAdvanceTime: true,
-        })
+            shouldClearNativeTimers: true,
+        }
+        clock = sandbox.useFakeTimers(clockConfig)
 
         // Set up a stub for globals.clock.Date.now() that we can control manually
         dateNowStub = sandbox.stub(globals.clock.Date, 'now')
