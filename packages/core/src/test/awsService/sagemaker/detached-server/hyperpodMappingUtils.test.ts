@@ -13,10 +13,16 @@ describe('hyperpodMappingUtils', () => {
     let writeStub: sinon.SinonStub
     let renameStub: sinon.SinonStub
 
+    // `fs.promises` is shared by the whole extension host, so only calls on the mapping file (and its temp
+    // files, which share its path as a prefix) are stubbed. Other callers reach the real `fs`.
+    const mappingFile = sinon.match(
+        (p: unknown) => typeof p === 'string' && p.startsWith(hyperpodMappingUtils.hyperpodMappingFilePath)
+    )
+
     beforeEach(() => {
-        readStub = sinon.stub(fs, 'readFile')
-        writeStub = sinon.stub(fs, 'writeFile').resolves()
-        renameStub = sinon.stub(fs, 'rename').resolves()
+        readStub = (sinon.stub(fs, 'readFile').callThrough() as sinon.SinonStub).withArgs(mappingFile)
+        writeStub = (sinon.stub(fs, 'writeFile').callThrough() as sinon.SinonStub).withArgs(mappingFile).resolves()
+        renameStub = (sinon.stub(fs, 'rename').callThrough() as sinon.SinonStub).withArgs(mappingFile).resolves()
     })
 
     afterEach(() => {
