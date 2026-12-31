@@ -6,7 +6,7 @@
 import { ExtensionContext, window, languages, commands, Disposable, OutputChannel } from 'vscode'
 import { showViewLogsMessage } from '../../shared/utilities/messages'
 import { LanguageClient, LanguageClientOptions } from 'vscode-languageclient/node'
-import { formatMessage, toString, startupFailureMessage, clientIdForInitialization } from './utils'
+import { formatMessage, toString, startupFailureMessage, clientIdForInitialization, startFailedMessage } from './utils'
 import globals from '../../shared/extensionGlobals'
 import { extensionVersion, getServiceEnvVarConfig } from '../../shared/vscode/env'
 import { DevSettings } from '../../shared/settings'
@@ -71,6 +71,7 @@ import { RemoteLspServerProvider } from './lsp-server/remoteLspServerProvider'
 import { LspServerProvider } from './lsp-server/lspServerProvider'
 import { CfnDocumentSelector, cfnServerOptions } from './lsp-server/lspClientConfig'
 import { LspLauncher, LanguageClientFactory } from '../../shared/lsp/lspLauncher'
+import { StartupQuietLanguageClient } from '../../shared/lsp/startupQuietLanguageClient'
 import { getLogger } from '../../shared/logger/logger'
 import { ChangeSetsManager } from './stacks/changeSetsManager'
 import { CfnEnvironmentManager } from './cfn-init/cfnEnvironmentManager'
@@ -143,9 +144,11 @@ function createClientFactory(
             },
             // Close/error policy is shared across toolkit language servers (LspServerLifecycleController).
             errorHandler,
+            // A failed initialize fails start(), which LspLauncher retries and activation reports.
+            initializationFailedHandler: () => false,
         }
 
-        return new LanguageClient(ExtensionId, ExtensionName, cfnServerOptions(serverPath), clientOptions)
+        return new StartupQuietLanguageClient(ExtensionId, ExtensionName, cfnServerOptions(serverPath), clientOptions)
     }
 }
 
@@ -399,14 +402,12 @@ export async function activate(context: ExtensionContext): Promise<void> {
                 `CloudFormation language server failed to start. The server's own output is in the "${ExtensionName}" output channel`
             )
         )
-        const message = startupFailureMessage(err)
-        if (message) {
-            void showViewLogsMessage(message, 'error', [showServerOutputAction]).then((selection) => {
-                if (selection === showServerOutputAction) {
-                    getServerOutputChannel().show()
-                }
-            })
-        }
+        const message = startupFailureMessage(err) ?? formatMessage(startFailedMessage)
+        void showViewLogsMessage(message, 'error', [showServerOutputAction]).then((selection) => {
+            if (selection === showServerOutputAction) {
+                getServerOutputChannel().show()
+            }
+        })
     }
 }
 
