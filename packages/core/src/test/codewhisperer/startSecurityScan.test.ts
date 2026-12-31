@@ -23,6 +23,7 @@ import * as errors from '../../shared/errors'
 import * as timeoutUtils from '../../shared/utilities/timeoutUtils'
 import { SecurityIssueTreeViewProvider } from '../../codewhisperer'
 import { createClient, mockGetCodeScanResponse } from './testUtil'
+import globals from '../../shared/extensionGlobals'
 
 let extensionContext: FakeExtensionContext
 let mockSecurityPanelViewProvider: SecurityPanelViewProvider
@@ -189,16 +190,13 @@ describe('startSecurityScan', function () {
             false
         )
         await scanPromise
-        assertTelemetry('codewhisperer_securityScan', [
-            {
-                result: 'Cancelled',
-                reasonDesc: 'Security scan stopped by user.',
-                reason: 'DefaultError',
-            },
-            {
-                result: 'Succeeded',
-            },
-        ])
+        // The older scan reports when it next checks for cancellation, which can be before or after the newer
+        // scan finishes, so the order of the two metrics is not fixed.
+        const metrics = globals.telemetry.logger.query({ metricName: 'codewhisperer_securityScan' })
+        assert.deepStrictEqual(metrics.map((m) => m.result).sort(), ['Cancelled', 'Succeeded'])
+        const cancelled = metrics.find((m) => m.result === 'Cancelled')
+        assert.strictEqual(cancelled?.reasonDesc, 'Security scan stopped by user.')
+        assert.strictEqual(cancelled?.reason, 'DefaultError')
     })
 
     it('Should handle failed scan job status', async function () {
