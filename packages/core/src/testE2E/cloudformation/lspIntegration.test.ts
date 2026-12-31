@@ -8,11 +8,18 @@ import * as vscode from 'vscode'
 import * as path from 'path'
 import * as os from 'os'
 import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { isMinVscode } from '../../shared/vscode/env'
 
 describe('CloudFormation LSP Integration E2E', function () {
     let testDir: string
 
     before(async function () {
+        // The released server crashes at startup on the Node.js of the minimum VS Code (18.15) until
+        // https://github.com/aws-cloudformation/cloudformation-languageserver/pull/753 is released.
+        if (isMinVscode({ throwWhen: '1.84.0' })) {
+            this.skip()
+        }
+
         const envPath = process.env.__CLOUDFORMATIONLSP_PATH
         console.log(`__CLOUDFORMATIONLSP_PATH = ${envPath}`)
 
