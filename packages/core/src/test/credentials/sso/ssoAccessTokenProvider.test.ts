@@ -468,7 +468,15 @@ describe('SsoAccessTokenProvider', function () {
                     }
                 })
                 await assert.rejects(sut.createToken(), CancellationError)
-                assert.strictEqual(getTestWindow().shownMessages.length, 2)
+                // The test window records messages from the whole extension host, so only this flow's
+                // messages are checked.
+                const messages = getTestWindow().shownMessages
+                assert.ok(messages.some((m) => m.message.startsWith('Confirm Code for')))
+                assert.ok(messages.some((m) => m.severity === SeverityLevel.Progress))
+                assert.deepStrictEqual(
+                    messages.filter((m) => m.severity === SeverityLevel.Error).map((m) => m.message),
+                    []
+                )
             })
         })
     })
