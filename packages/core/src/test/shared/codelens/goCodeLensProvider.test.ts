@@ -10,6 +10,7 @@ import * as vscode from 'vscode'
 import { isValidFuncSignature } from '../../../shared/codelens/goCodeLensProvider'
 import { makeTemporaryToolkitFolder } from '../../../shared/filesystemUtilities'
 import { fs } from '../../../shared'
+import { toTextDocument } from '../../testUtil'
 
 describe('getLambdaHandlerCandidates', async function () {
     let tempFolder: string
@@ -29,6 +30,25 @@ describe('getLambdaHandlerCandidates', async function () {
     after(async function () {
         await fs.delete(tempFolder, { recursive: true })
     })
+
+    const signatures = [
+        { name: 'copy', params: 'from/* source */string, to/* destination */string', expected: false },
+        { name: 'handle', params: 'ctx context.Context, /* source,\r\ndetail */ event Event', expected: true },
+        { name: 'publish', params: 'ctx context.Context, /* https://example.org */ e Event, n int', expected: false },
+        { name: 'qualified', params: 'ctx context/* pkg */./* type */Context, event Event', expected: true },
+        { name: 'pointer', params: 'ctx */* request */CustomContext, event Event', expected: true },
+        { name: 'adjacent', params: 'ctx/* request */context.Context, event Event', expected: true },
+    ]
+
+    for (const { name, params, expected } of signatures) {
+        it(`${expected ? 'accepts' : 'rejects'} ${name} as a handler with block comments`, async function () {
+            const code = `func ${name}(${params}) error { return nil }`
+            const doc = await toTextDocument(code, `${name}.go`, tempFolder)
+            const range = new vscode.Range(new vscode.Position(0, 0), doc.positionAt(code.length))
+            const symbol = new vscode.DocumentSymbol(name, '', vscode.SymbolKind.Function, range, range)
+            assert.strictEqual(isValidFuncSignature(doc, symbol), expected)
+        })
+    }
 
     it('Detects only good function symbols from a mock program', async function () {
         const textDoc: vscode.TextDocument = await vscode.workspace.openTextDocument(programFile)

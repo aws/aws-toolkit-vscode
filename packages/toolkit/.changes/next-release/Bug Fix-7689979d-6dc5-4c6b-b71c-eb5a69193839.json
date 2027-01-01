@@ -1,0 +1,4 @@
+{
+	"type": "Bug Fix",
+	"description": "SAM: Block comments in Go parameter lists can hide debug actions for Lambda handlers or show them on unrelated functions"
+}
