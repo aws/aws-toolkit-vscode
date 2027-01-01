@@ -119,7 +119,11 @@ export function isValidFuncSignature(document: vscode.TextDocument, symbol: vsco
  * @returns A list of types mapping 1:1 with the input
  */
 function parseTypes(params: string): string[] {
-    params = params.replace(/\(|\)/, '')
+    // Whitespace left by comments inside a qualified or pointer type must not split the type.
+    params = params
+        .replace(/\(|\)/, '')
+        .replace(/\s*\.\s*/g, '.')
+        .replace(/\*\s+/g, '*')
     const types: string[] = []
 
     let lastType: number = 0

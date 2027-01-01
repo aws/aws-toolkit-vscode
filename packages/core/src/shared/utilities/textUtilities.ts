@@ -134,16 +134,8 @@ export function addCodiconToString(codiconName: string, text: string): string {
  * @returns Final output without any new lines or comments
  */
 export function stripNewLinesAndComments(text: string): string {
-    const blockCommentRegExp = /\/\*.*\*\//
-    let result: string = ''
-
-    text.split(/\r|\n/).map((s) => {
-        const commentStart: number = s.search(/\/\//)
-        s = s.replace(blockCommentRegExp, '')
-        result += commentStart === -1 ? s : s.substring(0, commentStart)
-    })
-
-    return result
+    // Replace comments with a space so adjacent Go tokens stay separate.
+    return text.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, ' ').replace(/[\r\n]/g, '')
 }
 
 /**
